@@ -49,6 +49,9 @@ export const createDeposit = createServerFn({ method: 'POST' as const })
         depositDate: data.depositDate,
         description: data.description || null,
         createdBy: data.userId ?? null,
+        // Production `deposit.version` is BIGINT NOT NULL with no DB default,
+        // so every insert must supply it explicitly (no DB change).
+        version: 0,
       })
       .returning()
     return created

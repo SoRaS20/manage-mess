@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   date,
   integer,
@@ -128,6 +129,9 @@ export const expenses = pgTable('expense', {
   approvedBy: integer('approved_by').references(() => members.id, { onDelete: 'set null' }),
   approvedAt: timestamp('approved_at'),
   ...auditFields,
+  // Exists in production DB as BIGINT NOT NULL with no default.
+  // Mapped here (code-only) so inserts supply a value instead of failing.
+  version: bigint('version', { mode: 'number' }).notNull(),
 })
 
 // ── Deposits ───────────────────────────────────────────
@@ -143,6 +147,9 @@ export const deposits = pgTable('deposit', {
   depositDate: date('deposit_date').notNull().defaultNow(),
   description: varchar('description', { length: 255 }),
   ...auditFields,
+  // Exists in production DB as BIGINT NOT NULL with no default.
+  // Mapped here (code-only) so inserts supply a value instead of failing.
+  version: bigint('version', { mode: 'number' }).notNull(),
 })
 
 // ── Previous Balances ──────────────────────────────────

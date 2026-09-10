@@ -61,6 +61,9 @@ export const createExpense = createServerFn({ method: 'POST' as const })
         paidById: data.paidById || null,
         status: data.status || 'approved',
         createdBy: data.userId ?? null,
+        // Production `expense.version` is BIGINT NOT NULL with no DB default,
+        // so every insert must supply it explicitly (no DB change).
+        version: 0,
       })
       .returning()
     return created
