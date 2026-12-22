@@ -20,18 +20,6 @@ export const listMonths = createServerFn({ method: 'GET' as const })
     })
   })
 
-export const getMonth = createServerFn({ method: 'GET' as const })
-  .middleware([requireUser])
-  .validator(idInput)
-  .handler(async ({ data }) => {
-    const [row] = await db
-      .select()
-      .from(months)
-      .where(and(eq(months.id, data.id), isNull(months.deletedAt)))
-      .limit(1)
-    return row
-  })
-
 export const createMonth = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(input(z.object({ year, monthNo })))

@@ -1,22 +1,14 @@
 const takaFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const numberFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 
+/** ৳1,200 or ৳1,200.50. Whole amounts drop the decimals, so they are quicker to read. */
 export function formatTaka(amount: number): string {
-  return `${takaFmt.format(amount)} BDT`
+  const abs = Math.abs(amount)
+  return `${amount < 0 ? '−' : ''}৳${Number.isInteger(abs) ? numberFmt.format(abs) : takaFmt.format(abs)}`
 }
-
-export const NET_DUE_FORMULA = 'Net due = meal cost + expense share + rent + previous balance − bazar, bills and deposits paid.'
 
 export function formatNumber(value: number): string {
   return numberFmt.format(value)
-}
-
-export function monthLabel(year: number, monthNo: number): string {
-  return new Date(year, monthNo - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-}
-
-export function monthShort(year: number, monthNo: number): string {
-  return new Date(year, monthNo - 1, 1).toLocaleDateString('en-US', { month: 'short', year: '2-digit' })
 }
 
 export const MONTH_NAMES = [
@@ -24,15 +16,6 @@ export const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ]
 
-export function todayISO(): string {
-  const d = new Date()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${day}`
-}
-
-export function formatDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  if (!y || !m || !d) return iso
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+export function monthLabel(month: { year: number; monthNo: number }): string {
+  return `${MONTH_NAMES[month.monthNo - 1]} ${month.year}`
 }

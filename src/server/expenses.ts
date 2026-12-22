@@ -1,12 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, asc, isNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { expenses } from '../db/schema'
 import { assertCanManageEntry, reviewEntry, softDeleteEntry } from './entries'
 import { requireUser } from './middleware'
 import { assertMonthOpen, canManage } from './utils'
-import { amount, description, id, idInput, input, isoDate, monthInput } from './validation'
+import { amount, description, id, idInput, input, isoDate } from './validation'
 
 const expenseFields = z.object({
   amount,
@@ -16,35 +16,6 @@ const expenseFields = z.object({
   expenseDate: isoDate,
   paidById: id.nullable(),
 })
-
-export const listExpensesByMonth = createServerFn({ method: 'GET' as const })
-  .middleware([requireUser])
-  .validator(monthInput)
-  .handler(async ({ data }) => {
-    const rows = await db.query.expenses.findMany({
-      where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
-      orderBy: [asc(expenses.expenseDate)],
-      with: { paidBy: { columns: { id: true, name: true } } },
-    })
-    return rows.map((r) => ({
-      id: r.id,
-      monthId: r.monthId,
-      amount: Number(r.amount),
-      description: r.description,
-      category: r.category,
-      expenseType: ((r as any).expenseType ?? 'billable') as 'regular' | 'billable',
-      expenseDate: r.expenseDate,
-      paidById: r.paidById,
-      paidByName: r.paidBy?.name ?? null,
-      status: r.status as 'pending' | 'approved' | 'rejected',
-      approvedBy: r.approvedBy,
-      approvedAt: r.approvedAt?.toISOString() ?? null,
-      createdAt: r.createdAt?.toISOString(),
-      updatedAt: r.updatedAt?.toISOString() ?? null,
-      createdBy: r.createdBy,
-      updatedBy: r.updatedBy,
-    }))
-  })
 
 export const createExpense = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])

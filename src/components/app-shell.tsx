@@ -1,0 +1,163 @@
+import type { ReactNode } from 'react'
+import { Link, useLocation } from '@tanstack/react-router'
+import { CalendarRange, CircleUserRound, House, Lock, Plus, Scale, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
+import { EntrySheetProvider, useEntrySheet } from '@/components/entry-sheet'
+import { MonthSelect } from '@/components/month-select'
+import { Button } from '@/components/ui/button'
+import { monthLabel } from '@/lib/format'
+import { useSelectedMonth } from '@/lib/month'
+import { useUser } from '@/lib/session'
+import { cn } from '@/lib/utils'
+
+type NavItem = { to: '/' | '/meals' | '/money' | '/balances' | '/members' | '/months' | '/account'; label: string; icon: LucideIcon }
+
+// Everyday pages, all about the selected month. On phones these sit in the bottom bar.
+const MAIN: NavItem[] = [
+  { to: '/', label: 'Home', icon: House },
+  { to: '/meals', label: 'Meals', icon: Utensils },
+  { to: '/money', label: 'Money', icon: Wallet },
+  { to: '/balances', label: 'Balances', icon: Scale },
+]
+
+// Occasional pages. On phones these are reached from Account.
+const SETUP: NavItem[] = [
+  { to: '/members', label: 'Members', icon: Users },
+  { to: '/months', label: 'Months', icon: CalendarRange },
+  { to: '/account', label: 'Account', icon: CircleUserRound },
+]
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const showsMonth = MAIN.some((item) => item.to === pathname)
+
+  return (
+    <EntrySheetProvider>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-2">
+        Skip to content
+      </a>
+      <Sidebar />
+      <TopBar showsMonth={showsMonth} />
+      <main id="main" className="px-4 pt-4 pb-28 md:ml-60 md:px-8 md:pt-8 md:pb-12">
+        <div className="mx-auto w-full max-w-4xl">
+          {showsMonth ? <ClosedNotice /> : null}
+          {children}
+        </div>
+      </main>
+      <BottomBar />
+    </EntrySheetProvider>
+  )
+}
+
+function Sidebar() {
+  const { canAdd, openEntry } = useEntrySheet()
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-4 border-r bg-card p-4 md:flex">
+      <p className="px-3 pt-1 text-lg font-bold tracking-tight">Mess Manager</p>
+      <MonthPicker className="w-full" />
+      <Button size="lg" onClick={() => openEntry()} disabled={!canAdd}>
+        <Plus /> Add
+      </Button>
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
+        {MAIN.map((item) => (
+          <SidebarLink key={item.to} {...item} />
+        ))}
+        <div className="mt-auto flex flex-col gap-1 border-t pt-4">
+          {SETUP.map((item) => (
+            <SidebarLink key={item.to} {...item} />
+          ))}
+        </div>
+      </nav>
+    </aside>
+  )
+}
+
+function SidebarLink({ to, label, icon: Icon }: NavItem) {
+  return (
+    <Link
+      to={to}
+      activeOptions={{ exact: to === '/', includeSearch: false }}
+      className="flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+      activeProps={{ className: 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground' }}
+    >
+      <Icon className="size-5" />
+      {label}
+    </Link>
+  )
+}
+
+function TopBar({ showsMonth }: { showsMonth: boolean }) {
+  const user = useUser()
+  return (
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-card px-4 md:hidden">
+      {showsMonth ? (
+        <MonthPicker className="-ml-2 border-transparent text-base font-semibold" />
+      ) : (
+        <Link to="/" className="font-bold tracking-tight">
+          Mess Manager
+        </Link>
+      )}
+      <Link to="/account" aria-label="Account, members and months" className="-mr-1 flex size-11 items-center justify-center rounded-full">
+        <span className="flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">{user?.username.charAt(0).toUpperCase()}</span>
+      </Link>
+    </header>
+  )
+}
+
+function BottomBar() {
+  const { canAdd, openEntry } = useEntrySheet()
+  const [home, meals, money, balances] = MAIN.map((item) => <BottomLink key={item.to} {...item} />)
+  return (
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
+      {home}
+      {meals}
+      <button type="button" onClick={() => openEntry()} disabled={!canAdd} aria-label="Add bazar, bill or payment" className="group flex h-16 items-center justify-center disabled:opacity-40">
+        <span className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground group-active:scale-95">
+          <Plus className="size-6" />
+        </span>
+      </button>
+      {money}
+      {balances}
+    </nav>
+  )
+}
+
+function BottomLink({ to, label, icon: Icon }: NavItem) {
+  return (
+    <Link
+      to={to}
+      activeOptions={{ exact: to === '/', includeSearch: false }}
+      className="flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground"
+      activeProps={{ className: 'text-primary' }}
+    >
+      <Icon className="size-5" />
+      {label}
+    </Link>
+  )
+}
+
+function MonthPicker({ className }: { className?: string }) {
+  const { months, month } = useSelectedMonth()
+  if (!months?.length || !month) return <span className={cn('h-11', className)} />
+  return <MonthSelect months={months} value={month.id} className={className} />
+}
+
+function ClosedNotice() {
+  const { month } = useSelectedMonth()
+  const isAdmin = useUser()?.role === 'ADMIN'
+  if (!month?.closed) return null
+  return (
+    <p className="mb-5 flex items-center gap-3 rounded-2xl bg-warning/15 px-4 py-3 text-sm text-warning">
+      <Lock className="size-4 shrink-0" />
+      <span>
+        {monthLabel(month)} is closed, so nothing can be changed.{' '}
+        {isAdmin ? (
+          <Link to="/months" className="font-semibold underline underline-offset-2">
+            Reopen it in Months
+          </Link>
+        ) : (
+          'Ask an admin if something needs correcting.'
+        )}
+      </span>
+    </p>
+  )
+}

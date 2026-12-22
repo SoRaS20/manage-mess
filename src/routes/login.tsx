@@ -4,14 +4,12 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
-import { ShieldUser, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { queryClient } from '@/lib/query'
 import { loginServerFn } from '@/server/auth'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Field } from '@/components/form-dialog'
-import { Separator } from '@/components/ui/separator'
+import { Field } from '@/components/form'
 
 const loginSearchSchema = z.object({
   redirect: z.string().catch('/'),
@@ -59,50 +57,41 @@ function LoginPage() {
     }
   }
 
+  const { errors } = form.formState
+
   return (
-    <div className="flex h-svh w-full items-center justify-center bg-linear-to-br from-primary/5 via-background to-primary/10 p-6 md:p-10">
-      <Card className="w-full max-w-sm shadow-xl">
-        <CardHeader className="space-y-1 pb-2">
-          <div className="flex justify-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md">
-              <ShieldUser className="size-6" />
-            </div>
-          </div>
-          <CardTitle className="text-center text-xl">Welcome back</CardTitle>
-          <p className="text-center text-sm text-muted-foreground">Sign in to Mess Manager</p>
-        </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          {/* Before hydration the browser would submit this itself; never as a GET, which puts the password in the URL. */}
-          <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-            {error && (
-              <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>
-            )}
-
-            <Field label="Username" error={form.formState.errors.username?.message}>
-              <Input
-                {...form.register('username')}
-                placeholder="admin"
-                autoComplete="username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                disabled={loading}
-                className="h-11"
-              />
-            </Field>
-
-            <Field label="Password" error={form.formState.errors.password?.message}>
-              <Input type="password" {...form.register('password')} autoComplete="current-password" placeholder="••••••••" disabled={loading} className="h-11" />
-            </Field>
-
-            <Button type="submit" className="h-11 w-full text-sm font-medium" disabled={loading || !hydrated}>
-              {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Sign In
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <main className="flex min-h-svh items-center justify-center px-5 py-10">
+      <div className="w-full max-w-sm">
+        <h1 className="text-3xl font-bold tracking-tight">Mess Manager</h1>
+        <p className="mt-1 text-muted-foreground">Sign in to see your meals and balance.</p>
+        {/* Before hydration the browser would submit this itself; never as a GET, which puts the password in the URL. */}
+        <form method="post" noValidate onSubmit={form.handleSubmit(onSubmit)} className="mt-8 space-y-5">
+          <Field label="Username" error={errors.username?.message}>
+            <Input
+              {...form.register('username')}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={!!errors.username}
+              className="h-12"
+            />
+          </Field>
+          <Field label="Password" error={errors.password?.message}>
+            <Input type="password" {...form.register('password')} autoComplete="current-password" aria-invalid={!!errors.password} className="h-12" />
+          </Field>
+          {error ? (
+            <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <Button type="submit" size="lg" className="w-full" disabled={loading || !hydrated}>
+            {loading ? <Loader2 className="animate-spin" /> : null}
+            Sign in
+          </Button>
+        </form>
+        <p className="mt-6 text-sm text-muted-foreground">No login yet? Ask your mess admin.</p>
+      </div>
+    </main>
   )
 }

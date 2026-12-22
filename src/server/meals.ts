@@ -1,13 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, and, asc, isNull } from 'drizzle-orm'
+import { eq, and, asc, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
-import { meals } from '../db/schema'
+import { meals, members } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
-import { reviewEntry, softDeleteEntry } from './entries'
+import { mealTotal } from '../lib/meals'
+import { reviewEntry, reviewFields } from './entries'
 import { requireUser } from './middleware'
 import type { SessionUser } from './session'
-import { assertCanManageMonth, assertMonthOpen, canManage, eachDayOfMonth, dailyCount, isPastDateStr } from './utils'
+import { assertCanManageMonth, assertMonthOpen, canManage, eachDayOfMonth, isPastDateStr } from './utils'
 import { id, idInput, input, isoDate, mealCount, monthInput } from './validation'
 
 const counts = { breakfastCount: mealCount, lunchCount: mealCount, dinnerCount: mealCount }
@@ -38,7 +39,7 @@ export const getMealsByMonth = createServerFn({ method: 'GET' as const })
       breakfastCount: r.breakfastCount,
       lunchCount: r.lunchCount,
       dinnerCount: r.dinnerCount,
-      dailyCount: dailyCount(r),
+      dailyCount: mealTotal(r),
       status: r.status as 'pending' | 'approved' | 'rejected',
       approvedBy: r.approvedBy,
       approvedAt: r.approvedAt?.toISOString() ?? null,
@@ -49,71 +50,36 @@ export const getMealsByMonth = createServerFn({ method: 'GET' as const })
     }))
   })
 
-export const createMeal = createServerFn({ method: 'POST' as const })
+type MealInput = { memberId: number; monthId: number; recordDate: string; breakfastCount: number; lunchCount: number; dinnerCount: number }
+
+/** A member has one meal row per date. Deleted rows are reused, because they can still block an insert. */
+async function upsertMeal(user: SessionUser, status: 'approved' | 'pending', meal: MealInput) {
+  const [existing] = await db
+    .select({ id: meals.id })
+    .from(meals)
+    .where(and(eq(meals.memberId, meal.memberId), eq(meals.recordDate, meal.recordDate)))
+    .orderBy(sql`${meals.deletedAt} IS NOT NULL`)
+    .limit(1)
+
+  const [saved] = existing
+    ? await db.update(meals).set({ ...meal, status, updatedBy: user.id, deletedAt: null, deletedBy: null }).where(eq(meals.id, existing.id)).returning()
+    : await db.insert(meals).values({ ...meal, status, createdBy: user.id }).returning()
+  return saved
+}
+
+/** Without this, an entry could be pulled out of a closed month by naming an open one. */
+function assertDateInMonth(month: { year: number; monthNo: number }, date: string) {
+  if (!eachDayOfMonth(month.year, month.monthNo).includes(date)) throw new Error('That date is not in this month.')
+}
+
+/** Sets a member's meals for one day, whether or not they had any. */
+export const setMeal = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
   .validator(input(z.object({ memberId: id, monthId: id, recordDate: isoDate, ...counts })))
   .handler(async ({ data, context }) => {
     const month = await assertMonthOpen(data.monthId)
-    // Without this, an entry could be pulled out of a closed month by naming an open one.
-    if (!eachDayOfMonth(month.year, month.monthNo).includes(data.recordDate)) {
-      throw new Error('That date is not in this month.')
-    }
-    const status = mealStatusFor(context.user, month, data)
-
-    // Unique is on (member_id, record_date) — handle existing (including soft-deleted) by updating/undeleting
-    const [existing] = await db
-      .select()
-      .from(meals)
-      .where(and(eq(meals.memberId, data.memberId), eq(meals.recordDate, data.recordDate)))
-      .limit(1)
-
-    if (existing) {
-      const [updated] = await db
-        .update(meals)
-        .set({
-          monthId: data.monthId,
-          breakfastCount: data.breakfastCount,
-          lunchCount: data.lunchCount,
-          dinnerCount: data.dinnerCount,
-          status,
-          updatedBy: context.user.id,
-          deletedAt: null,
-          deletedBy: null,
-        })
-        .where(eq(meals.id, existing.id))
-        .returning()
-      return updated
-    }
-
-    const [created] = await db
-      .insert(meals)
-      .values({
-        memberId: data.memberId,
-        monthId: data.monthId,
-        recordDate: data.recordDate,
-        breakfastCount: data.breakfastCount,
-        lunchCount: data.lunchCount,
-        dinnerCount: data.dinnerCount,
-        status,
-        createdBy: context.user.id,
-      })
-      .returning()
-    return created
-  })
-
-export const updateMealSlot = createServerFn({ method: 'POST' as const })
-  .middleware([requireUser])
-  .validator(input(z.object({ mealId: id, slot: z.enum(['breakfast', 'lunch', 'dinner']), count: mealCount })))
-  .handler(async ({ data, context }) => {
-    const [meal] = await db.select().from(meals).where(and(eq(meals.id, data.mealId), isNull(meals.deletedAt))).limit(1)
-    if (!meal) throw new Error('Meal not found')
-
-    const month = await assertMonthOpen(meal.monthId)
-    const status = mealStatusFor(context.user, month, meal)
-
-    const field = data.slot === 'breakfast' ? 'breakfastCount' : data.slot === 'lunch' ? 'lunchCount' : 'dinnerCount'
-    const [updated] = await db.update(meals).set({ [field]: data.count, status, updatedBy: context.user.id }).where(eq(meals.id, data.mealId)).returning()
-    return updated
+    assertDateInMonth(month, data.recordDate)
+    return upsertMeal(context.user, mealStatusFor(context.user, month, data), data)
   })
 
 export const approveMeal = createServerFn({ method: 'POST' as const })
@@ -126,62 +92,50 @@ export const rejectMeal = createServerFn({ method: 'POST' as const })
   .validator(idInput)
   .handler(({ data, context }) => reviewEntry(context.user, meals, data.id, 'rejected'))
 
-export const deleteMeal = createServerFn({ method: 'POST' as const })
-  .middleware([requireUser])
-  .validator(idInput)
-  .handler(({ data, context }) => softDeleteEntry(context.user, meals, data.id))
-
-export const generateMeals = createServerFn({ method: 'POST' as const })
+/** Approves every meal still waiting in the month. */
+export const approvePendingMeals = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
   .validator(monthInput)
   .handler(async ({ data, context }) => {
+    await assertCanManageMonth(context.user, data.monthId)
+    const approved = await db
+      .update(meals)
+      .set(reviewFields(context.user, 'approved'))
+      .where(and(eq(meals.monthId, data.monthId), eq(meals.status, 'pending'), isNull(meals.deletedAt)))
+      .returning({ id: meals.id })
+    return { count: approved.length }
+  })
+
+/** Adds meals for active members who have none on the day: lunch and dinner, or a copy of the day before. */
+export const fillDayMeals = createServerFn({ method: 'POST' as const })
+  .middleware([requireUser])
+  .validator(input(z.object({ monthId: id, recordDate: isoDate, copyFrom: isoDate.optional() })))
+  .handler(async ({ data, context }) => {
     const month = await assertCanManageMonth(context.user, data.monthId)
+    assertDateInMonth(month, data.recordDate)
 
-    const activeMembers = await db.query.members.findMany({
-      where: (t, { and }) => and(eq(t.active, true), isNull(t.deletedAt)),
-    })
+    const mealsOn = (date: string) => db.select().from(meals).where(and(eq(meals.recordDate, date), isNull(meals.deletedAt)))
+    const [active, existing, source] = await Promise.all([
+      db.select({ id: members.id }).from(members).where(and(eq(members.active, true), eq(members.banned, false), isNull(members.deletedAt))),
+      mealsOn(data.recordDate),
+      data.copyFrom ? mealsOn(data.copyFrom) : [],
+    ])
 
-    const days = eachDayOfMonth(month.year, month.monthNo)
-    let created = 0
-
-    for (const member of activeMembers) {
-      for (const dateStr of days) {
-        const existing = await db
-          .select()
-          .from(meals)
-          .where(and(eq(meals.memberId, member.id), eq(meals.recordDate, dateStr)))
-          .limit(1)
-        if (existing.length === 0) {
-          await db.insert(meals).values({
-            memberId: member.id,
-            monthId: data.monthId,
-            recordDate: dateStr,
-            breakfastCount: 0,
-            lunchCount: 1,
-            dinnerCount: 1,
-            status: 'approved',
-            createdBy: context.user.id,
-          })
-          created++
-        } else if (existing[0].deletedAt) {
-          // Restore soft-deleted meal (unique would block insert)
-          await db
-            .update(meals)
-            .set({
-              monthId: data.monthId,
-              breakfastCount: 0,
-              lunchCount: 1,
-              dinnerCount: 1,
-              status: 'approved',
-              updatedBy: context.user.id,
-              deletedAt: null,
-              deletedBy: null,
-            })
-            .where(eq(meals.id, existing[0].id))
-          created++
-        }
-      }
+    const alreadySet = new Set(existing.map((m) => m.memberId))
+    const sourceByMember = new Map(source.map((m) => [m.memberId, m]))
+    let count = 0
+    for (const { id: memberId } of active) {
+      const from = data.copyFrom ? sourceByMember.get(memberId) : { breakfastCount: 0, lunchCount: 1, dinnerCount: 1 }
+      if (alreadySet.has(memberId) || !from) continue
+      await upsertMeal(context.user, 'approved', {
+        memberId,
+        monthId: data.monthId,
+        recordDate: data.recordDate,
+        breakfastCount: from.breakfastCount,
+        lunchCount: from.lunchCount,
+        dinnerCount: from.dinnerCount,
+      })
+      count++
     }
-
-    return { created }
+    return { count }
   })

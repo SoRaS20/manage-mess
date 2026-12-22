@@ -1,317 +1,220 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { Pencil, Plus, Ban, Undo2 } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import {
-  useCreateMember,
-  useMembers,
-  useToggleMemberActive,
-  useUpdateMember,
-} from '@/api/hooks'
+import { useCreateMember, useMembers, useToggleMemberActive, useUpdateMember } from '@/api/hooks'
 import type { Member } from '@/api/types'
-import { useUser } from '@/lib/session'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Field, FormDialog } from '@/components/form-dialog'
+import { DialogForm, Field } from '@/components/form'
+import { Avatar, EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { formatDate, todayISO } from '@/lib/format'
-import { useResetOnOpen } from '@/lib/use-reset-on-open'
+import { todayISO } from '@/lib/dates'
+import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/members')({
   component: MembersPage,
 })
 
-const memberSchema = z.object({
-  name: z.string().min(2, 'Name must be 2–100 characters').max(100),
-  phone: z
-    .string()
-    .optional()
-    .refine((v) => !v || /^[0-9+\-\s]{6,20}$/.test(v), 'Phone must be 6–20 characters (digits, +, -)'),
-  joinDate: z.string().min(1, 'Join date is required'),
-  createAppUser: z.boolean().optional(),
-  username: z.string().optional(),
-  password: z.string().optional(),
-}).refine(data => !data.createAppUser || (data.username && data.username.length >= 3), {
-  message: "Username is required (min 3 chars)",
-  path: ["username"]
-}).refine(data => !data.createAppUser || (data.password && data.password.length >= 6), {
-  message: "Password is required (min 6 chars)",
-  path: ["password"]
-})
+const isCurrent = (m: Member) => m.active && !m.banned
 
-type MemberForm = z.infer<typeof memberSchema>
+function MembersPage() {
+  const { data: members, isLoadingError, refetch } = useMembers()
+  const isAdmin = useUser()?.role === 'ADMIN'
+  const [open, setOpen] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
 
-function MemberDialog({
-  open,
-  edit,
-  submitting,
-  onOpenChange,
-  onSave,
-}: {
-  open: boolean
-  edit: Member | null
-  submitting: boolean
-  onOpenChange: (v: boolean) => void
-  onSave: (values: MemberForm, existing: Member | null) => Promise<void>
-}) {
-  const form = useForm<MemberForm>({
-    resolver: zodResolver(memberSchema),
-    values: edit
-      ? { name: edit.name, phone: edit.phone ?? '', joinDate: edit.joinDate, createAppUser: false, username: '', password: '' }
-      : { name: '', phone: '', joinDate: todayISO(), createAppUser: false, username: '', password: '' },
-  })
-  useResetOnOpen(form.reset, open)
+  const openForm = (id: number | null) => {
+    setEditingId(id)
+    setOpen(true)
+  }
 
-  const createAppUser = form.watch('createAppUser')
+  if (isLoadingError) return <><PageHeader title="Members" /><Section><QueryError what="members" onRetry={refetch} /></Section></>
+  if (!members) return <><PageHeader title="Members" /><LoadingRows /></>
+
+  const current = members.filter(isCurrent)
+  const past = members.filter((m) => !isCurrent(m))
+  // Looked up fresh, so the form shows the change after pausing or banning.
+  const editing = members.find((m) => m.id === editingId) ?? null
+  const onSelect = isAdmin ? (m: Member) => openForm(m.id) : undefined
 
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={edit ? `Edit ${edit.name}` : 'Add member'}
-      submitLabel={edit ? 'Save changes' : 'Add member'}
-      submitting={submitting}
-      onSubmit={form.handleSubmit(async (v) => {
-        await onSave(v, edit)
-        form.reset()
-      })}
-    >
-      <Field label="Name" error={form.formState.errors.name?.message}>
-        <Input {...form.register('name')} placeholder="e.g. Rahman" autoFocus />
-      </Field>
-      <Field label="Phone" error={form.formState.errors.phone?.message}>
-        <Input {...form.register('phone')} placeholder="e.g. +8801712345678" />
-      </Field>
-      <Field label="Join date" error={form.formState.errors.joinDate?.message}>
-        <Input type="date" {...form.register('joinDate')} />
-      </Field>
+    <>
+      <PageHeader title="Members" description={`${current.length} in the mess now`}>
+        {isAdmin ? (
+          <Button onClick={() => openForm(null)}>
+            <Plus /> Add member
+          </Button>
+        ) : null}
+      </PageHeader>
+      <Section>
+        {current.length ? <MemberList members={current} onSelect={onSelect} /> : <EmptyState title="No members yet">{isAdmin ? 'Add the first one to get started.' : null}</EmptyState>}
+      </Section>
+      {past.length ? (
+        <Section title="Not active">
+          <MemberList members={past} onSelect={onSelect} />
+        </Section>
+      ) : null}
 
-      {(!edit || !edit.userId) && (
-        <div className="flex items-center gap-2 pt-2 pb-2">
-          <input
-            type="checkbox"
-            id="createAppUser"
-            {...form.register('createAppUser')}
-            className="size-4 rounded border-gray-300 text-primary"
-          />
-          <label htmlFor="createAppUser" className="text-sm font-medium leading-none cursor-pointer">
-            Grant App Access (Create User Login)
-          </label>
-        </div>
-      )}
-
-      {createAppUser && (!edit || !edit.userId) && (
-        <div className="space-y-4 rounded-md border p-4 bg-muted/50">
-          <Field label="Username" error={form.formState.errors.username?.message}>
-            <Input {...form.register('username')} placeholder="e.g. rahman123" />
-          </Field>
-          <Field label="Password" error={form.formState.errors.password?.message}>
-            <Input type="password" {...form.register('password')} placeholder="••••••••" />
-          </Field>
-        </div>
-      )}
-
-      {edit?.userId && edit.user && (
-        <div className="pt-2">
-          <Badge variant="outline" className="text-xs font-normal">
-            App login enabled (@{edit.user.username})
-          </Badge>
-        </div>
-      )}
-    </FormDialog>
+      <Dialog open={open} onOpenChange={setOpen} title={editing ? editing.name : 'Add member'}>
+        <MemberForm key={editingId ?? 'new'} member={editing} onDone={() => setOpen(false)} />
+      </Dialog>
+    </>
   )
 }
 
-function MembersPage() {
-  const { data: members, isLoading, isLoadingError, refetch } = useMembers()
+function MemberList({ members, onSelect }: { members: Member[]; onSelect?: (member: Member) => void }) {
+  const rowClass = 'flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left'
+  return (
+    <ul>
+      {members.map((m) => {
+        const content = (
+          <>
+            <Avatar name={m.name} className={cn(!isCurrent(m) && 'bg-muted text-muted-foreground')} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{m.name}</span>
+              <span className="block truncate text-sm text-muted-foreground">
+                {[m.banned ? 'Banned' : m.active ? null : 'Paused', m.phone, m.user ? `Signs in as ${m.user.username}` : 'No login'].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+          </>
+        )
+        return (
+          <li key={m.id} className="flex border-b last:border-0">
+            {onSelect ? (
+              <button type="button" onClick={() => onSelect(m)} className={cn(rowClass, 'hover:bg-muted/60 focus-visible:bg-muted focus-visible:outline-none')}>
+                {content}
+                <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+              </button>
+            ) : (
+              <div className={rowClass}>{content}</div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const memberSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter at least 2 letters').max(100, 'Keep the name under 100 letters'),
+    phone: z.string().refine((v) => !v || /^[0-9+\-\s]{6,20}$/.test(v), 'Enter a phone number, such as 01712345678'),
+    joinDate: z.string().min(1, 'Choose a date'),
+    createAppUser: z.boolean(),
+    username: z.string(),
+    password: z.string(),
+  })
+  .refine((v) => !v.createAppUser || v.username.trim().length >= 3, { message: 'Use at least 3 characters', path: ['username'] })
+  .refine((v) => !v.createAppUser || v.password.length >= 6, { message: 'Use at least 6 characters', path: ['password'] })
+
+function MemberForm({ member, onDone }: { member: Member | null; onDone: () => void }) {
   const create = useCreateMember()
   const update = useUpdateMember()
-  const toggleActive = useToggleMemberActive()
-
-  const user = useUser()
-  const isAdmin = user?.role === 'ADMIN'
-
-  const [dialog, setDialog] = useState<{ open: boolean; edit: Member | null }>({ open: false, edit: null })
-  const [banTarget, setBanTarget] = useState<{ member: Member; action: 'ban' | 'unban' } | null>(null)
-
-  const sorted = [...(members ?? [])].sort((a, b) => {
-    if (a.banned && !b.banned) return 1
-    if (!a.banned && b.banned) return -1
-    return a.name.localeCompare(b.name)
+  const form = useForm<z.infer<typeof memberSchema>>({
+    resolver: zodResolver(memberSchema),
+    defaultValues: {
+      name: member?.name ?? '',
+      phone: member?.phone ?? '',
+      joinDate: member?.joinDate ?? todayISO(),
+      createAppUser: false,
+      username: '',
+      password: '',
+    },
   })
+  const { errors } = form.formState
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Members</h1>
-          <p className="text-sm text-muted-foreground">
-            {members ? `${members.length} total · ${members.filter((m) => m.active && !m.banned).length} active` : 'Everyone in the mess, and their app access.'}
-          </p>
+    <DialogForm
+      submitLabel={member ? 'Save changes' : 'Add member'}
+      submitting={create.isPending || update.isPending}
+      onSubmit={form.handleSubmit(async (values) => {
+        await (member ? update.mutateAsync({ id: member.id, ...values }) : create.mutateAsync(values))
+        onDone()
+      })}
+    >
+      <Field label="Name" error={errors.name?.message}>
+        <Input autoFocus={!member} autoComplete="off" aria-invalid={!!errors.name} {...form.register('name')} />
+      </Field>
+      <Field label="Phone (optional)" error={errors.phone?.message}>
+        <Input type="tel" autoComplete="off" aria-invalid={!!errors.phone} {...form.register('phone')} />
+      </Field>
+      <Field label="Joined on" error={errors.joinDate?.message}>
+        <Input type="date" {...form.register('joinDate')} />
+      </Field>
+
+      {member?.user ? (
+        <p className="text-sm text-muted-foreground">Signs in as {member.user.username}</p>
+      ) : (
+        <div className="space-y-4 rounded-xl bg-muted p-4">
+          <label className="flex cursor-pointer items-center gap-3 font-medium">
+            <input type="checkbox" className="size-5 accent-primary" {...form.register('createAppUser')} />
+            Let them sign in to this app
+          </label>
+          {form.watch('createAppUser') ? (
+            <>
+              <Field label="Username" error={errors.username?.message}>
+                <Input autoComplete="off" autoCapitalize="none" aria-invalid={!!errors.username} {...form.register('username')} />
+              </Field>
+              <Field label="Password" hint="Share it with them. They can change it later." error={errors.password?.message}>
+                <Input autoComplete="off" autoCapitalize="none" aria-invalid={!!errors.password} {...form.register('password')} />
+              </Field>
+            </>
+          ) : null}
         </div>
-        {isAdmin && (
-          <Button onClick={() => setDialog({ open: true, edit: null })}>
-            <Plus /> Add member
+      )}
+
+      {member ? <MemberStatus member={member} /> : null}
+    </DialogForm>
+  )
+}
+
+function MemberStatus({ member }: { member: Member }) {
+  const toggleActive = useToggleMemberActive()
+  const update = useUpdateMember()
+  const [confirmBan, setConfirmBan] = useState(false)
+  const busy = toggleActive.isPending || update.isPending
+
+  return (
+    <div className="space-y-3 border-t pt-5">
+      {member.banned ? (
+        <>
+          <p className="text-sm text-muted-foreground">Banned. They can't sign in or be given meals.</p>
+          <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => update.mutate({ id: member.id, banned: false })}>
+            Remove ban
           </Button>
-        )}
-      </div>
-
-      <Card className="shadow-sm">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-semibold">All members</CardTitle>
-          <CardDescription>Toggle the status switch to deactivate a member — meals stop generating for them.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoadingError ? (
-            <QueryError what="members" onRetry={refetch} />
-          ) : isLoading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-full" />
-              ))}
-            </div>
-          ) : sorted.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">No members yet. Add the first one.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Joined</TableHead>
-                  <TableHead className="w-28">Status</TableHead>
-                  <TableHead className="w-32 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sorted.map((m) => (
-                  <TableRow key={m.id} className={cn('transition-colors', m.banned ? 'opacity-50 bg-muted/30' : 'hover:bg-muted/50')}>
-                    <TableCell className="font-medium">
-                      <div className="flex items-center gap-2">
-                        <div className={cn('flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold', m.active && !m.banned ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
-                          {m.name.charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <div className="font-medium">{m.name}</div>
-                          {m.banned && <span className="text-xs text-destructive">Banned</span>}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{m.phone || '—'}</TableCell>
-                    <TableCell>
-                      <div className="text-sm">{formatDate(m.joinDate)}</div>
-                      {m.createdAt && (
-                        <div className="text-[10px] text-muted-foreground">Created {new Date(m.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => toggleActive.mutate(m.id)}
-                          disabled={toggleActive.isPending || !isAdmin || m.banned}
-                          title={m.active ? 'Deactivate' : 'Activate'}
-                          className="flex-shrink-0 disabled:opacity-50"
-                        >
-                          <span
-                            className={cn('relative inline-flex h-5 w-9 items-center rounded-full transition-colors', m.active ? 'bg-primary' : 'bg-input')}
-                          >
-                            <span
-                              className={cn('inline-block size-3.5 rounded-full bg-white shadow-sm transition-transform', m.active ? 'translate-x-4' : 'translate-x-0.5')}
-                            />
-                          </span>
-                        </button>
-                        {m.active ? (
-                          <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">Active</Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-muted-foreground">Inactive</Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {isAdmin ? (
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => setDialog({ open: true, edit: m })} disabled={m.banned} className="h-8 w-8">
-                            <Pencil className="size-4" />
-                          </Button>
-                          {m.banned ? (
-                            <Button variant="ghost" size="icon" onClick={() => setBanTarget({ member: m, action: 'unban' })} className="h-8 w-8">
-                              <Undo2 className="size-4 text-primary" />
-                            </Button>
-                          ) : (
-                            <Button variant="ghost" size="icon" onClick={() => setBanTarget({ member: m, action: 'ban' })} className="h-8 w-8">
-                              <Ban className="size-4 text-destructive" />
-                            </Button>
-                          )}
-                        </div>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      <MemberDialog
-        open={dialog.open}
-        edit={dialog.edit}
-        submitting={create.isPending || update.isPending}
-        onOpenChange={(v) => setDialog((d) => ({ ...d, open: v }))}
-        onSave={async (values, existing) => {
-          const payload = { 
-            name: values.name, 
-            phone: values.phone ?? '',
-            joinDate: values.joinDate,
-            createAppUser: values.createAppUser,
-            username: values.username,
-            password: values.password
-          }
-          if (existing) await update.mutateAsync({ id: existing.id, data: payload })
-          else await create.mutateAsync(payload)
-          setDialog({ open: false, edit: null })
-        }}
-      />
-
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {member.active ? 'Pause someone who is away or has left. They stop sharing bills unless they ate this month.' : "Paused. They don't share bills unless they ate this month."}
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => toggleActive.mutate(member.id)}>
+              {member.active ? 'Pause' : 'Make active'}
+            </Button>
+            <Button type="button" variant="destructive" className="flex-1" disabled={busy} onClick={() => setConfirmBan(true)}>
+              Ban
+            </Button>
+          </div>
+        </>
+      )}
       <ConfirmDialog
-        open={banTarget !== null}
-        onOpenChange={(v) => !v && setBanTarget(null)}
-        title={banTarget?.action === 'ban' ? 'Ban member' : 'Unban member'}
-        description={
-          banTarget?.action === 'ban'
-            ? `"${banTarget.member.name}" will be banned. They will be deactivated and unable to generate meals, but their past records will be preserved.`
-            : `"${banTarget?.member.name}" will be unbanned and can be reactivated.`
-        }
-        confirmLabel={banTarget?.action === 'ban' ? 'Ban member' : 'Unban member'}
-        confirmVariant={banTarget?.action === 'ban' ? 'destructive' : 'default'}
+        open={confirmBan}
+        onOpenChange={setConfirmBan}
+        title={`Ban ${member.name}?`}
+        description="They will be signed out and paused. Their past records stay."
+        confirmLabel="Ban"
+        destructive
         submitting={update.isPending}
         onConfirm={async () => {
-          if (!banTarget) return
-          await update.mutateAsync({ 
-            id: banTarget.member.id, 
-            data: { 
-              name: banTarget.member.name, 
-              joinDate: banTarget.member.joinDate,
-              banned: banTarget.action === 'ban', 
-              active: banTarget.action === 'ban' ? false : banTarget.member.active 
-            } 
-          })
-          setBanTarget(null)
+          await update.mutateAsync({ id: member.id, banned: true, active: false })
+          setConfirmBan(false)
         }}
       />
     </div>

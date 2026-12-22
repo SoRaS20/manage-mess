@@ -4,10 +4,6 @@ import { months } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
 import type { SessionUser } from './session'
 
-export function dailyCount(meal: { breakfastCount: number; lunchCount: number; dinnerCount: number }): number {
-  return meal.breakfastCount * 0.5 + meal.lunchCount * 1.0 + meal.dinnerCount * 1.0
-}
-
 export async function assertMonthOpen(monthId: number) {
   const [month] = await db.select().from(months).where(and(eq(months.id, monthId), isNull(months.deletedAt))).limit(1)
   if (!month) throw new Error('Month not found')

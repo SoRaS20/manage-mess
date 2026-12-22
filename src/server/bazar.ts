@@ -1,41 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, asc, isNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { bazar } from '../db/schema'
 import { assertCanManageEntry, reviewEntry, softDeleteEntry } from './entries'
 import { requireUser } from './middleware'
 import { assertMonthOpen, canManage } from './utils'
-import { amount, description, id, idInput, input, isoDate, monthInput } from './validation'
+import { amount, description, id, idInput, input, isoDate } from './validation'
 
 const bazarFields = z.object({ memberId: id, amount, description, bazarDate: isoDate })
-
-export const listBazarByMonth = createServerFn({ method: 'GET' as const })
-  .middleware([requireUser])
-  .validator(monthInput)
-  .handler(async ({ data }) => {
-    const rows = await db.query.bazar.findMany({
-      where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
-      orderBy: [asc(bazar.bazarDate)],
-      with: { member: { columns: { id: true, name: true } } },
-    })
-    return rows.map((r) => ({
-      id: r.id,
-      memberId: r.memberId,
-      memberName: r.member.name,
-      monthId: r.monthId,
-      amount: Number(r.amount),
-      description: r.description,
-      bazarDate: r.bazarDate,
-      status: r.status as 'pending' | 'approved' | 'rejected',
-      approvedBy: r.approvedBy,
-      approvedAt: r.approvedAt?.toISOString() ?? null,
-      createdAt: r.createdAt?.toISOString(),
-      updatedAt: r.updatedAt?.toISOString() ?? null,
-      createdBy: r.createdBy,
-      updatedBy: r.updatedBy,
-    }))
-  })
 
 export const createBazar = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])

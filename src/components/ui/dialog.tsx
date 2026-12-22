@@ -1,150 +1,61 @@
-import * as React from "react"
-import { XIcon } from "lucide-react"
-import { cn } from "@/lib/utils"
+import type { ReactNode } from 'react'
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
+import { XIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
-interface DialogContextValue {
+/**
+ * A panel that slides up from the bottom on phones and sits in the centre on larger screens.
+ * Its contents mount on open, so forms inside always start fresh.
+ */
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  className,
+  children,
+}: {
   open: boolean
   onOpenChange: (open: boolean) => void
-}
-
-const DialogContext = React.createContext<DialogContextValue>({
-  open: false,
-  onOpenChange: () => {},
-})
-
-function Dialog({
-  open: controlledOpen,
-  onOpenChange: controlledOnOpenChange,
-  defaultOpen = false,
-  children,
-  ...props
-}: {
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  defaultOpen?: boolean
-  children: React.ReactNode
-}) {
-  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
-  const open = controlledOpen ?? uncontrolledOpen
-  const onOpenChange = controlledOnOpenChange ?? setUncontrolledOpen
-
-  return (
-    <DialogContext.Provider value={{ open, onOpenChange }}>
-      <div data-slot="dialog" {...props}>
-        {children}
-      </div>
-    </DialogContext.Provider>
-  )
-}
-
-function DialogTrigger({
-  children,
-  className,
-  ...props
-}: React.ComponentProps<"button">) {
-  const { onOpenChange } = React.useContext(DialogContext)
-  return (
-    <button
-      data-slot="dialog-trigger"
-      className={cn("inline-flex", className)}
-      onClick={() => onOpenChange(true)}
-      {...props}
-    >
-      {children}
-    </button>
-  )
-}
-
-function DialogContent({
-  className,
-  children,
-  showCloseButton = true,
-}: {
+  title: string
+  description?: string
   className?: string
-  children: React.ReactNode
-  showCloseButton?: boolean
+  children: ReactNode
 }) {
-  const { open, onOpenChange } = React.useContext(DialogContext)
-  if (!open) return null
-
   return (
-    <div data-slot="dialog-portal">
-      <div
-        className="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs"
-        onClick={() => onOpenChange(false)}
-      />
-      <div
-        data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm",
-          className
-        )}
-      >
-        {children}
-        {showCloseButton && (
-          <button
-            data-slot="dialog-close"
-            className="absolute top-2 right-2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={() => onOpenChange(false)}
-          >
-            <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
-          </button>
-        )}
-      </div>
-    </div>
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/40 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Popup
+          data-slot="dialog-content"
+          className={cn(
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-2xl bg-popover text-popover-foreground shadow-xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom',
+            'sm:inset-0 sm:m-auto sm:h-fit sm:w-full sm:max-w-md sm:rounded-2xl sm:data-open:slide-in-from-bottom-4 sm:data-closed:slide-out-to-bottom-4 sm:data-open:fade-in-0 sm:data-closed:fade-out-0',
+            'motion-reduce:animate-none',
+            className,
+          )}
+        >
+          <div className="flex items-start gap-3 px-5 pt-5 pb-3">
+            <div className="min-w-0 flex-1">
+              <DialogPrimitive.Title className="text-lg font-semibold">{title}</DialogPrimitive.Title>
+              {description ? <DialogPrimitive.Description className="mt-1 text-sm text-muted-foreground">{description}</DialogPrimitive.Description> : null}
+            </div>
+            <DialogPrimitive.Close aria-label="Close" className="-mt-1 -mr-2 flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted">
+              <XIcon className="size-5" />
+            </DialogPrimitive.Close>
+          </div>
+          {children}
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
-      {...props}
-    />
-  )
+export function DialogBody({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn('min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pt-1 pb-5', className)}>{children}</div>
 }
 
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-footer"
-      className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-function DialogTitle({ className, ...props }: React.ComponentProps<"h2">) {
-  return (
-    <h2
-      data-slot="dialog-title"
-      className={cn("text-base leading-none font-medium", className)}
-      {...props}
-    />
-  )
-}
-
-function DialogDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return (
-    <p
-      data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  )
-}
-
-export {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+/** Stays in view while the body scrolls. */
+export function DialogFooter({ children }: { children: ReactNode }) {
+  return <div className="flex items-center gap-2 border-t px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{children}</div>
 }

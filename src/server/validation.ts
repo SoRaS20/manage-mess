@@ -14,6 +14,9 @@ export const id = z.number({ message: 'Invalid ID' }).int('Invalid ID').positive
 // Matches numeric(12, 2) in the database.
 export const amount = z.number({ message: 'Enter a valid amount' }).min(0, "Amount can't be negative").max(9999999999.99, 'Amount is too large')
 
+/** For carried-over balances, where a minus means the member is in credit. */
+export const signedAmount = z.number({ message: 'Enter a valid amount' }).min(-9999999999.99, 'Amount is too large').max(9999999999.99, 'Amount is too large')
+
 export const description = z.string().trim().max(255, 'Description must be 255 characters or fewer').optional()
 
 export const isoDate = z

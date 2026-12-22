@@ -10,18 +10,31 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountRouteImport } from './routes/account'
+import { Route as BalancesRouteImport } from './routes/balances'
 import { Route as LedgerRouteImport } from './routes/ledger'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MealsRouteImport } from './routes/meals'
 import { Route as MembersRouteImport } from './routes/members'
+import { Route as MoneyRouteImport } from './routes/money'
 import { Route as MonthsRouteImport } from './routes/months'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReportsRouteImport } from './routes/reports'
-import { Route as MonthsIndexRouteImport } from './routes/months.index'
-import { Route as MonthsMonthIdRouteImport } from './routes/months.$monthId'
+import { Route as MonthsMonthIdRouteImport } from './routes/months_.$monthId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BalancesRoute = BalancesRouteImport.update({
+  id: '/balances',
+  path: '/balances',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LedgerRoute = LedgerRouteImport.update({
@@ -34,9 +47,19 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MealsRoute = MealsRouteImport.update({
+  id: '/meals',
+  path: '/meals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MembersRoute = MembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MoneyRoute = MoneyRouteImport.update({
+  id: '/money',
+  path: '/money',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MonthsRoute = MonthsRouteImport.update({
@@ -54,93 +77,113 @@ const ReportsRoute = ReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MonthsIndexRoute = MonthsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => MonthsRoute,
-} as any)
 const MonthsMonthIdRoute = MonthsMonthIdRouteImport.update({
-  id: '/$monthId',
-  path: '/$monthId',
-  getParentRoute: () => MonthsRoute,
+  id: '/months_/$monthId',
+  path: '/months/$monthId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
+  '/balances': typeof BalancesRoute
   '/ledger': typeof LedgerRoute
   '/login': typeof LoginRoute
+  '/meals': typeof MealsRoute
   '/members': typeof MembersRoute
-  '/months': typeof MonthsRouteWithChildren
+  '/money': typeof MoneyRoute
+  '/months': typeof MonthsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
   '/months/$monthId': typeof MonthsMonthIdRoute
-  '/months/': typeof MonthsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
+  '/balances': typeof BalancesRoute
   '/ledger': typeof LedgerRoute
   '/login': typeof LoginRoute
+  '/meals': typeof MealsRoute
   '/members': typeof MembersRoute
+  '/money': typeof MoneyRoute
+  '/months': typeof MonthsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
   '/months/$monthId': typeof MonthsMonthIdRoute
-  '/months': typeof MonthsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
+  '/balances': typeof BalancesRoute
   '/ledger': typeof LedgerRoute
   '/login': typeof LoginRoute
+  '/meals': typeof MealsRoute
   '/members': typeof MembersRoute
-  '/months': typeof MonthsRouteWithChildren
+  '/money': typeof MoneyRoute
+  '/months': typeof MonthsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
-  '/months/$monthId': typeof MonthsMonthIdRoute
-  '/months/': typeof MonthsIndexRoute
+  '/months_/$monthId': typeof MonthsMonthIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
+    | '/balances'
     | '/ledger'
     | '/login'
+    | '/meals'
     | '/members'
+    | '/money'
     | '/months'
     | '/profile'
     | '/reports'
     | '/months/$monthId'
-    | '/months/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
+    | '/balances'
     | '/ledger'
     | '/login'
+    | '/meals'
     | '/members'
+    | '/money'
+    | '/months'
     | '/profile'
     | '/reports'
     | '/months/$monthId'
-    | '/months'
   id:
     | '__root__'
     | '/'
+    | '/account'
+    | '/balances'
     | '/ledger'
     | '/login'
+    | '/meals'
     | '/members'
+    | '/money'
     | '/months'
     | '/profile'
     | '/reports'
-    | '/months/$monthId'
-    | '/months/'
+    | '/months_/$monthId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
+  BalancesRoute: typeof BalancesRoute
   LedgerRoute: typeof LedgerRoute
   LoginRoute: typeof LoginRoute
+  MealsRoute: typeof MealsRoute
   MembersRoute: typeof MembersRoute
-  MonthsRoute: typeof MonthsRouteWithChildren
+  MoneyRoute: typeof MoneyRoute
+  MonthsRoute: typeof MonthsRoute
   ProfileRoute: typeof ProfileRoute
   ReportsRoute: typeof ReportsRoute
+  MonthsMonthIdRoute: typeof MonthsMonthIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -150,6 +193,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/balances': {
+      id: '/balances'
+      path: '/balances'
+      fullPath: '/balances'
+      preLoaderRoute: typeof BalancesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ledger': {
@@ -166,11 +223,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/meals': {
+      id: '/meals'
+      path: '/meals'
+      fullPath: '/meals'
+      preLoaderRoute: typeof MealsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/members': {
       id: '/members'
       path: '/members'
       fullPath: '/members'
       preLoaderRoute: typeof MembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/money': {
+      id: '/money'
+      path: '/money'
+      fullPath: '/money'
+      preLoaderRoute: typeof MoneyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/months': {
@@ -194,44 +265,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/months/': {
-      id: '/months/'
-      path: '/'
-      fullPath: '/months/'
-      preLoaderRoute: typeof MonthsIndexRouteImport
-      parentRoute: typeof MonthsRoute
-    }
-    '/months/$monthId': {
-      id: '/months/$monthId'
-      path: '/$monthId'
+    '/months_/$monthId': {
+      id: '/months_/$monthId'
+      path: '/months/$monthId'
       fullPath: '/months/$monthId'
       preLoaderRoute: typeof MonthsMonthIdRouteImport
-      parentRoute: typeof MonthsRoute
+      parentRoute: typeof rootRouteImport
     }
   }
 }
 
-interface MonthsRouteChildren {
-  MonthsMonthIdRoute: typeof MonthsMonthIdRoute
-  MonthsIndexRoute: typeof MonthsIndexRoute
-}
-
-const MonthsRouteChildren: MonthsRouteChildren = {
-  MonthsMonthIdRoute: MonthsMonthIdRoute,
-  MonthsIndexRoute: MonthsIndexRoute,
-}
-
-const MonthsRouteWithChildren =
-  MonthsRoute._addFileChildren(MonthsRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
+  BalancesRoute: BalancesRoute,
   LedgerRoute: LedgerRoute,
   LoginRoute: LoginRoute,
+  MealsRoute: MealsRoute,
   MembersRoute: MembersRoute,
-  MonthsRoute: MonthsRouteWithChildren,
+  MoneyRoute: MoneyRoute,
+  MonthsRoute: MonthsRoute,
   ProfileRoute: ProfileRoute,
   ReportsRoute: ReportsRoute,
+  MonthsMonthIdRoute: MonthsMonthIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

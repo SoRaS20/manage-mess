@@ -25,7 +25,7 @@ export function RouteError({ reset }: { reset: () => void }) {
       <TriangleAlert className="size-6 text-destructive" />
       <div>
         <h1 className="text-xl font-semibold">Something went wrong</h1>
-        <p className="mt-1 text-sm text-muted-foreground">This page couldn't be shown. Try again, or go back to the dashboard.</p>
+        <p className="mt-1 text-sm text-muted-foreground">This page couldn't be shown. Try again, or go back to Home.</p>
       </div>
       <div className="flex gap-2">
         <Button
@@ -38,7 +38,7 @@ export function RouteError({ reset }: { reset: () => void }) {
           Try again
         </Button>
         <Link to="/" className={buttonVariants({ variant: 'outline' })}>
-          Go to dashboard
+          Go to Home
         </Link>
       </div>
     </div>
@@ -53,7 +53,7 @@ export function RouteNotFound() {
         <p className="mt-1 text-sm text-muted-foreground">The link may be old or mistyped.</p>
       </div>
       <Link to="/" className={buttonVariants({ variant: 'outline' })}>
-        Go to dashboard
+        Go to Home
       </Link>
     </div>
   )

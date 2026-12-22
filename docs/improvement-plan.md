@@ -1,6 +1,6 @@
 # Mess Manager: UI/UX and feature improvement plan
 
-Based on a read of all app source, December 2026. Mobile findings come from the CSS, not from device testing.
+Based on a read of all app source, December 2026. The findings describe the app before this work, so some files they name no longer exist.
 
 ## How the app works
 
@@ -33,11 +33,11 @@ Listed in recommended order.
 | 9b | Account and entry follow-ups: admin password reset, login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/db/schema.ts` | |
-| 12 | Bulk meals: fill the month, set a day for everyone, copy the previous day | `src/server/meals.ts` (`generateMeals`), `src/components/meals-grid.tsx` | |
-| 13 | New-month wizard that carries over rents, balances and credits | `src/routes/months.index.tsx`, `src/server/rents.ts`, `src/server/previousBalances.ts` | |
-| 14 | Approval inbox with a count in the navigation | new `src/routes/approvals.tsx`, `src/routes/__root.tsx` | |
-| 15 | Role-based dashboard: "My balance" for members, "Needs attention" for managers | `src/routes/index.tsx` | |
-| 16 | Mobile day view for meals, card layouts for tables, accessible dialogs and tabs from Base UI | `src/components/meals-grid.tsx`, `src/components/reports-tab.tsx`, `src/components/ui/dialog.tsx`, `src/components/ui/tabs.tsx` | |
+| 12 | Enter meals with one tap each; fill a day for everyone or copy the previous day | `src/server/meals.ts`, `src/routes/meals.tsx`, `src/components/meal-row.tsx` | Done |
+| 13 | Copy rents and final balances, credits included, from last month | `src/components/member-amounts-form.tsx`, `src/server/entries.ts` | Done, as buttons in the Add form instead of a wizard |
+| 14 | One list of everything waiting for approval | `src/routes/index.tsx` | Done, on Home instead of a separate page |
+| 15 | Role-based Home: own balance for members, waiting entries for managers | `src/routes/index.tsx` | Done |
+| 16 | Mobile day view for meals, lists instead of wide tables, accessible dialogs from Base UI | `src/routes/meals.tsx`, `src/routes/balances.tsx`, `src/components/ui/dialog.tsx` | Done |
 
 ### Who can do what
 
@@ -63,6 +63,25 @@ Entries in a closed month can't be changed by anyone until an admin reopens it. 
 - **Trends:** meal rate and spending by month.
 - **Reach:** Bangla language support and an installable phone app.
 - **Engineering:** a typecheck script, and a Dockerfile that runs the current server instead of the old static site.
+
+## How the app is laid out
+
+Redesigned December 2026 around the questions people open the app with.
+
+| Page | Question it answers |
+|---|---|
+| Home (`/`) | What do I owe, and what is waiting for me? |
+| Meals (`/meals`) | Who eats what on this day? |
+| Money (`/money`) | What was spent and paid? |
+| Balances (`/balances`) | Who owes what, and why? |
+| Members, Months, Account | Set-up, used less often |
+
+- The month chosen at the top applies to every page and is kept in the address (`?month=`).
+- **Add** opens one form for bazar, bills, deposits, rent and previous dues.
+- Old addresses (`/ledger`, `/reports`, `/profile`, `/months/<id>`) redirect to the new pages.
+- Words used on screen: "Bills" for expenses, "Waiting" for pending, "Mess fund" when no member paid, "Monthly bill" and "Daily cost" for billable and regular expenses.
+
+Compared with similar apps: Splitwise opens on balances and records who paid each expense. HostelShilpo counts breakfast, lunch and dinner per member per day, and keeps fixed bills apart from the meal rate. This was based on their public pages, not hands-on use.
 
 ## How the final amount is worked out
 

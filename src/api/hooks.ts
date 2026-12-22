@@ -1,459 +1,238 @@
-import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { listMembers, createMember, updateMember, toggleMemberActive, deleteMember } from '@/server/members'
-import { listMonths, getMonth, createMonth, updateMonth, closeMonth, reopenMonth, setManager, deleteMonth } from '@/server/months'
-import { getMealsByMonth, createMeal, deleteMeal, approveMeal, rejectMeal, updateMealSlot } from '@/server/meals'
-import { listBazarByMonth, createBazar, updateBazar, deleteBazar, approveBazar, rejectBazar } from '@/server/bazar'
-import { listExpensesByMonth, createExpense, updateExpense, deleteExpense, approveExpense, rejectExpense } from '@/server/expenses'
-import { listDepositsByMonth, createDeposit, updateDeposit, deleteDeposit } from '@/server/deposits'
-import { listRentsByMonth, createRent, updateRent, deleteRent } from '@/server/rents'
-import { listPreviousBalancesByMonth, createPreviousBalance, updatePreviousBalance, deletePreviousBalance } from '@/server/previousBalances'
-import { getDashboardSummary } from '@/server/dashboard'
+import { approveBazar, createBazar, deleteBazar, rejectBazar, updateBazar } from '@/server/bazar'
+import { createDeposit, deleteDeposit, updateDeposit } from '@/server/deposits'
+import { approveExpense, createExpense, deleteExpense, rejectExpense, updateExpense } from '@/server/expenses'
 import { getLedgerByMonth } from '@/server/ledger'
-import { getMonthlyReport, getDailyReport, getMemberReport } from '@/server/reports'
-
-import type {
-  BazarPayload,
-  DepositPayload,
-  ExpensePayload,
-  Meal,
-  MealPayload,
-  MemberPayload,
-  MonthPayload,
-  PreviousBalancePayload,
-  RentPayload,
-} from './types'
-
-// ── Query key factory ──────────────────────────────────
-export const qk = {
-  members: () => ['members'] as const,
-  months: () => ['months'] as const,
-  month: (id: number) => ['months', id] as const,
-  dashboard: (monthId: number) => ['dashboard', monthId] as const,
-  meals: (monthId: number) => ['meals', monthId] as const,
-  bazar: (monthId: number) => ['bazar', monthId] as const,
-  expenses: (monthId: number) => ['expenses', monthId] as const,
-  deposits: (monthId: number) => ['deposits', monthId] as const,
-  rents: (monthId: number) => ['rents', monthId] as const,
-  previousBalances: (monthId: number) => ['previousBalances', monthId] as const,
-  ledger: (monthId: number) => ['ledger', monthId] as const,
-  reports: (monthId: number) => ['reports', monthId] as const,
-  monthlyReport: (monthId: number) => ['reports', monthId, 'monthly'] as const,
-  dailyReport: (monthId: number, date: string | undefined) => ['reports', monthId, 'daily', date ?? ''] as const,
-  memberReport: (monthId: number, memberId: number | undefined) => ['reports', monthId, 'member', memberId ?? 0] as const,
-}
-
-type AppQueryClient = ReturnType<typeof useQueryClient>
-
-const invalidateQueries = (queryClient: AppQueryClient, queryKeys: QueryKey[]) => {
-  for (const queryKey of queryKeys) {
-    void queryClient.invalidateQueries({ queryKey })
-  }
-}
-
-const invalidateMealForMonth = (queryClient: AppQueryClient, monthId: number) => {
-  invalidateQueries(queryClient, [
-    qk.meals(monthId),
-    qk.dashboard(monthId),
-    qk.reports(monthId),
-  ])
-}
-
-const invalidateMoneyForMonth = (queryClient: AppQueryClient, monthId: number, changedQueryKey: QueryKey) => {
-  invalidateQueries(queryClient, [
-    changedQueryKey,
-    qk.dashboard(monthId),
-    qk.ledger(monthId),
-    qk.reports(monthId),
-  ])
-}
-
-const invalidateMembers = (queryClient: AppQueryClient) => {
-  invalidateQueries(queryClient, [qk.members(), ['dashboard'], ['reports']])
-}
+import { approveMeal, approvePendingMeals, fillDayMeals, getMealsByMonth, rejectMeal, setMeal } from '@/server/meals'
+import { createMember, listMembers, toggleMemberActive, updateMember } from '@/server/members'
+import { closeMonth, createMonth, deleteMonth, listMonths, reopenMonth, setManager, updateMonth } from '@/server/months'
+import { setPreviousBalances } from '@/server/previousBalances'
+import { setRents } from '@/server/rents'
+import { getMonthlyReport } from '@/server/reports'
+import { mealTotal } from '@/lib/meals'
+import type { Meal, MealCounts, Member, MemberPayload, MoneyEntryInput } from './types'
 
 // ── Queries ────────────────────────────────────────────
-export function useDashboard(monthId: number | undefined) {
-  return useQuery({
-    queryKey: qk.dashboard(monthId ?? 0),
-    queryFn: () => getDashboardSummary({ data: { monthId: monthId! } }),
-    enabled: !!monthId,
-  })
-}
+// Everything about a month sits under ['month', id], so one call can refresh it all.
+
+const monthKey = (monthId: number) => ['month', monthId] as const
+const mealsKey = (monthId: number) => [...monthKey(monthId), 'meals'] as const
+
+export const ledgerQuery = (monthId: number) => ({
+  queryKey: [...monthKey(monthId), 'ledger'],
+  queryFn: () => getLedgerByMonth({ data: { monthId } }),
+})
+
+export const reportQuery = (monthId: number) => ({
+  queryKey: [...monthKey(monthId), 'report'],
+  queryFn: () => getMonthlyReport({ data: { monthId } }),
+})
 
 export function useMonths() {
-  return useQuery({ queryKey: qk.months(), queryFn: () => listMonths({ data: {} }) })
-}
-
-export function useMonth(id: number | undefined) {
-  return useQuery({
-    queryKey: qk.month(id ?? 0),
-    queryFn: () => getMonth({ data: { id: id! } }),
-    enabled: !!id,
-  })
+  return useQuery({ queryKey: ['months'], queryFn: () => listMonths({ data: {} }) })
 }
 
 export function useMembers() {
-  return useQuery({ queryKey: qk.members(), queryFn: () => listMembers({ data: {} }) })
+  return useQuery({ queryKey: ['members'], queryFn: () => listMembers({ data: {} }) })
 }
 
 export function useMeals(monthId: number) {
-  return useQuery({ queryKey: qk.meals(monthId), queryFn: () => getMealsByMonth({ data: { monthId } }) })
-}
-
-export function useBazar(monthId: number) {
-  return useQuery({ queryKey: qk.bazar(monthId), queryFn: () => listBazarByMonth({ data: { monthId } }) })
-}
-
-export function useExpenses(monthId: number) {
-  return useQuery({ queryKey: qk.expenses(monthId), queryFn: () => listExpensesByMonth({ data: { monthId } }) })
-}
-
-export function useDeposits(monthId: number) {
-  return useQuery({ queryKey: qk.deposits(monthId), queryFn: () => listDepositsByMonth({ data: { monthId } }) })
-}
-
-export function useRents(monthId: number) {
-  return useQuery({ queryKey: qk.rents(monthId), queryFn: () => listRentsByMonth({ data: { monthId } }) })
-}
-
-export function usePreviousBalances(monthId: number) {
-  return useQuery({ queryKey: qk.previousBalances(monthId), queryFn: () => listPreviousBalancesByMonth({ data: { monthId } }) })
+  return useQuery({ queryKey: mealsKey(monthId), queryFn: () => getMealsByMonth({ data: { monthId } }) })
 }
 
 export function useLedger(monthId: number) {
-  return useQuery({ queryKey: qk.ledger(monthId), queryFn: () => getLedgerByMonth({ data: { monthId } }) })
+  return useQuery(ledgerQuery(monthId))
 }
 
 export function useMonthlyReport(monthId: number) {
-  return useQuery({
-    queryKey: qk.monthlyReport(monthId),
-    queryFn: () => getMonthlyReport({ data: { monthId } }),
-  })
-}
-
-export function useDailyReport(monthId: number, date: string | undefined) {
-  return useQuery({
-    queryKey: qk.dailyReport(monthId, date),
-    queryFn: () => getDailyReport({ data: { monthId, date: date! } }),
-    enabled: !!date,
-  })
-}
-
-export function useMemberReport(memberId: number | undefined, monthId: number) {
-  return useQuery({
-    queryKey: qk.memberReport(monthId, memberId),
-    queryFn: () => getMemberReport({ data: { memberId: memberId!, monthId } }),
-    enabled: !!memberId,
-  })
+  return useQuery(reportQuery(monthId))
 }
 
 // ── Mutations ──────────────────────────────────────────
-function useApiMutation(options: { success: string; invalidate: () => void }) {
-  return {
-    onSuccess: () => {
-      toast.success(options.success)
-      options.invalidate()
+
+/** Runs a change, says what happened, and refreshes whatever it affected. */
+function useAction<Input, Output>(options: {
+  run: (input: Input) => Promise<Output>
+  success: string | ((output: Output, input: Input) => string)
+  refresh: (queryClient: QueryClient) => Promise<unknown>
+}) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: options.run,
+    onSuccess: (output, input) => {
+      toast.success(typeof options.success === 'string' ? options.success : options.success(output, input))
+      void options.refresh(queryClient)
     },
     onError: (error: Error) => toast.error(error.message),
+  })
+}
+
+const refreshMonth = (monthId: number) => (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: monthKey(monthId) })
+
+const refreshMonths = (queryClient: QueryClient) =>
+  Promise.all([queryClient.invalidateQueries({ queryKey: ['months'] }), queryClient.invalidateQueries({ queryKey: ['month'] })])
+
+// A member's status changes how every month is split.
+const refreshMembers = (queryClient: QueryClient) =>
+  Promise.all([queryClient.invalidateQueries({ queryKey: ['members'] }), queryClient.invalidateQueries({ queryKey: ['month'] })])
+
+// ── Meals ──────────────────────────────────────────────
+
+/** Saves in the background, so the counter responds at once and quick taps never overtake each other. */
+export function useSetMeal(monthId: number, status: 'approved' | 'pending') {
+  const queryClient = useQueryClient()
+  const mutationKey = ['setMeal', monthId]
+  return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join('-') },
+    mutationFn: ({ member, recordDate, counts }: { member: Pick<Member, 'id' | 'name'>; recordDate: string; counts: MealCounts }) =>
+      setMeal({ data: { memberId: member.id, monthId, recordDate, ...counts } }),
+    onMutate: async ({ member, recordDate, counts }) => {
+      await queryClient.cancelQueries({ queryKey: mealsKey(monthId) })
+      queryClient.setQueryData<Meal[]>(mealsKey(monthId), (meals = []) => {
+        const change = { ...counts, dailyCount: mealTotal(counts), status }
+        const isSame = (m: Meal) => m.memberId === member.id && m.recordDate === recordDate
+        if (meals.some(isSame)) return meals.map((m) => (isSame(m) ? { ...m, ...change } : m))
+        // Placeholder until the server's row arrives.
+        return [...meals, { id: 0, memberId: member.id, memberName: member.name, monthId, recordDate, ...change } as Meal]
+      })
+    },
+    onError: (error: Error) => toast.error(error.message),
+    onSettled: () => {
+      // Only the last of a run of taps refreshes, or older data would flash back in.
+      if (queryClient.isMutating({ mutationKey }) === 1) void refreshMonth(monthId)(queryClient)
+    },
+  })
+}
+
+export function useFillDay(monthId: number) {
+  return useAction({
+    run: (data: { recordDate: string; copyFrom?: string }) => fillDayMeals({ data: { monthId, ...data } }),
+    success: ({ count }) => (count === 0 ? 'Nothing to add' : `Meals added for ${count} ${count === 1 ? 'person' : 'people'}`),
+    refresh: refreshMonth(monthId),
+  })
+}
+
+export function useApproveAllMeals(monthId: number) {
+  return useAction({
+    run: () => approvePendingMeals({ data: { monthId } }),
+    success: ({ count }) => `${count} ${count === 1 ? 'meal' : 'meals'} approved`,
+    refresh: refreshMonth(monthId),
+  })
+}
+
+// ── Money ──────────────────────────────────────────────
+
+const REVIEW = {
+  meal: { approve: approveMeal, reject: rejectMeal },
+  bazar: { approve: approveBazar, reject: rejectBazar },
+  expense: { approve: approveExpense, reject: rejectExpense },
+}
+const REMOVE = { bazar: deleteBazar, expense: deleteExpense, deposit: deleteDeposit }
+
+export type ReviewableType = keyof typeof REVIEW
+
+export function useReview(monthId: number) {
+  return useAction({
+    run: async ({ type, id, decision }: { type: ReviewableType; id: number; decision: 'approve' | 'reject' }) => REVIEW[type][decision]({ data: { id } }),
+    success: (_output, { decision }) => (decision === 'approve' ? 'Approved' : 'Rejected'),
+    refresh: refreshMonth(monthId),
+  })
+}
+
+async function saveEntry(monthId: number, { type, id, memberId, amount, date, note, category, expenseType }: MoneyEntryInput): Promise<void> {
+  const shared = { amount, description: note }
+
+  if (type === 'expense') {
+    const fields = { ...shared, category, expenseType, expenseDate: date, paidById: memberId }
+    await (id ? updateExpense({ data: { id, ...fields } }) : createExpense({ data: { monthId, ...fields } }))
+    return
+  }
+
+  if (memberId === null) throw new Error('Choose a member')
+  if (type === 'bazar') {
+    const fields = { ...shared, memberId, bazarDate: date }
+    await (id ? updateBazar({ data: { id, ...fields } }) : createBazar({ data: { monthId, ...fields } }))
+  } else {
+    const fields = { ...shared, memberId, depositDate: date }
+    await (id ? updateDeposit({ data: { id, ...fields } }) : createDeposit({ data: { monthId, ...fields } }))
   }
 }
 
-export function useUpdateMealSlot(monthId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ mealId, slot, count }: { mealId: number; slot: 'breakfast' | 'lunch' | 'dinner'; count: number }) =>
-      updateMealSlot({ data: { mealId, slot, count } }),
-    onMutate: async ({ mealId, slot, count }) => {
-      await queryClient.cancelQueries({ queryKey: qk.meals(monthId) })
-      const prev = queryClient.getQueryData<Meal[]>(qk.meals(monthId))
-      queryClient.setQueryData<Meal[]>(qk.meals(monthId), (old) =>
-        old?.map((m) => {
-          if (m.id !== mealId) return m
-          const field = slot === 'breakfast' ? 'breakfastCount' : slot === 'lunch' ? 'lunchCount' : 'dinnerCount'
-          const updated = { ...m, [field]: count }
-          return { ...updated, dailyCount: updated.breakfastCount * 0.5 + updated.lunchCount * 1.0 + updated.dinnerCount * 1.0 }
-        })
-      )
-      return { prev }
-    },
-    onError: (error, _vars, context) => {
-      if (context?.prev) queryClient.setQueryData(qk.meals(monthId), context.prev)
-      toast.error(error.message)
-    },
-    onSettled: () => {
-      invalidateMealForMonth(queryClient, monthId)
-    },
+export function useSaveEntry(monthId: number, needsApproval: boolean) {
+  return useAction({
+    run: (entry: MoneyEntryInput) => saveEntry(monthId, entry),
+    success: needsApproval ? 'Sent to the manager for approval' : 'Saved',
+    refresh: refreshMonth(monthId),
   })
 }
 
-export function useCreateMeal(monthId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (data: MealPayload) =>
-      createMeal({ data: { memberId: data.member.id, monthId: data.month.id, recordDate: data.recordDate, breakfastCount: data.breakfastCount, lunchCount: data.lunchCount, dinnerCount: data.dinnerCount } }),
-    onSuccess: () => {
-      invalidateMealForMonth(queryClient, monthId)
-    },
-    onError: (error: Error) => toast.error(error.message),
+export function useDeleteEntry(monthId: number) {
+  return useAction({
+    run: async ({ type, id }: { type: MoneyEntryInput['type']; id: number }) => REMOVE[type]({ data: { id } }),
+    success: 'Deleted',
+    refresh: refreshMonth(monthId),
   })
 }
 
-export function useDeleteMeal(monthId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => deleteMeal({ data: { id } }),
-    onSuccess: () => {
-      toast.success('Meal deleted')
-      invalidateMealForMonth(queryClient, monthId)
-    },
-    onError: (error: Error) => toast.error(error.message),
+export function useSetMemberAmounts(monthId: number, type: 'rent' | 'previous_balance') {
+  return useAction({
+    run: async (entries: Array<{ memberId: number; amount: number | null }>) =>
+      (type === 'rent' ? setRents : setPreviousBalances)({ data: { monthId, entries } }),
+    success: 'Saved',
+    refresh: refreshMonth(monthId),
   })
 }
+
+// ── Members ────────────────────────────────────────────
 
 export function useCreateMember() {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member created', invalidate: () => invalidateMembers(queryClient) })
-  return useMutation({ mutationFn: (data: MemberPayload) => createMember({ data }), onSuccess, onError })
+  return useAction({ run: (data: MemberPayload) => createMember({ data }), success: 'Member added', refresh: refreshMembers })
 }
 
 export function useUpdateMember() {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member updated', invalidate: () => invalidateMembers(queryClient) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<MemberPayload> }) => updateMember({ data: { id, ...data } }), onSuccess, onError })
+  return useAction({
+    run: (data: { id: number; active?: boolean; banned?: boolean } & Partial<MemberPayload>) => updateMember({ data }),
+    success: 'Member updated',
+    refresh: refreshMembers,
+  })
 }
 
 export function useToggleMemberActive() {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member status updated', invalidate: () => invalidateMembers(queryClient) })
-  return useMutation({
-    mutationFn: (id: number) => toggleMemberActive({ data: { id } }),
-    onSuccess,
-    onError,
-  })
+  return useAction({ run: (id: number) => toggleMemberActive({ data: { id } }), success: 'Member updated', refresh: refreshMembers })
 }
 
-export function useDeleteMember() {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member deleted', invalidate: () => invalidateMembers(queryClient) })
-  return useMutation({ mutationFn: (id: number) => deleteMember({ data: { id } }), onSuccess, onError })
-}
+// ── Months ─────────────────────────────────────────────
 
 export function useCreateMonth() {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Month created', invalidate: () => queryClient.invalidateQueries({ queryKey: qk.months() }) })
-  return useMutation({ mutationFn: (data: MonthPayload) => createMonth({ data }), onSuccess, onError })
+  return useAction({
+    run: async ({ managerId, ...month }: { year: number; monthNo: number; managerId?: number }) => {
+      const created = await createMonth({ data: month })
+      if (managerId) await setManager({ data: { monthId: created.id, memberId: managerId } })
+      return created
+    },
+    success: 'Month started',
+    refresh: refreshMonths,
+  })
 }
 
 export function useUpdateMonth() {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Month updated', invalidate: () => queryClient.invalidateQueries({ queryKey: qk.months() }) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<MonthPayload> }) => updateMonth({ data: { id, ...data } }), onSuccess, onError })
+  return useAction({ run: (data: { id: number; year: number; monthNo: number }) => updateMonth({ data }), success: 'Month updated', refresh: refreshMonths })
 }
 
-export function useCloseMonth() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (monthId: number) => closeMonth({ data: { id: monthId } }),
-    onSuccess: (_data, monthId) => {
-      toast.success('Month closed')
-      invalidateQueries(queryClient, [
-        qk.months(),
-        qk.month(monthId),
-        qk.dashboard(monthId),
-        qk.reports(monthId),
-      ])
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-}
-
-export function useReopenMonth() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (monthId: number) => reopenMonth({ data: { id: monthId } }),
-    onSuccess: (_data, monthId) => {
-      toast.success('Month reopened')
-      invalidateQueries(queryClient, [
-        qk.months(),
-        qk.month(monthId),
-        qk.dashboard(monthId),
-        qk.reports(monthId),
-      ])
-    },
-    onError: (error: Error) => toast.error(error.message),
+export function useSetMonthClosed() {
+  return useAction({
+    run: async ({ id, closed }: { id: number; closed: boolean }) => (closed ? closeMonth : reopenMonth)({ data: { id } }),
+    success: (_output, { closed }) => (closed ? 'Month closed' : 'Month reopened'),
+    refresh: refreshMonths,
   })
 }
 
 export function useSetManager() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (data: { monthId: number; memberId: number }) => setManager({ data }),
-    onSuccess: (_data, { monthId }) => {
-      toast.success('Manager assigned')
-      invalidateQueries(queryClient, [
-        qk.months(),
-        qk.month(monthId),
-      ])
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
+  return useAction({ run: (data: { monthId: number; memberId: number }) => setManager({ data }), success: 'Manager updated', refresh: refreshMonths })
 }
 
 export function useDeleteMonth() {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Month deleted', invalidate: () => queryClient.invalidateQueries({ queryKey: qk.months() }) })
-  return useMutation({ mutationFn: (id: number) => deleteMonth({ data: { id } }), onSuccess, onError })
-}
-
-export function useCreateBazar(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Bazar entry added', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.bazar(monthId)) })
-  return useMutation({ mutationFn: (data: BazarPayload) => createBazar({ data: { memberId: data.member.id, monthId: data.month.id, amount: data.amount, description: data.description, bazarDate: data.bazarDate } }), onSuccess, onError })
-}
-
-export function useUpdateBazar(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Bazar entry updated', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.bazar(monthId)) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<BazarPayload> }) => updateBazar({ data: { id, ...(data.member && { memberId: data.member.id }), ...(data.amount !== undefined && { amount: data.amount }), description: data.description, bazarDate: data.bazarDate } }), onSuccess, onError })
-}
-
-export function useDeleteBazar(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Bazar entry deleted', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.bazar(monthId)) })
-  return useMutation({ mutationFn: (id: number) => deleteBazar({ data: { id } }), onSuccess, onError })
-}
-
-export function useCreateExpense(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Expense added', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
-  return useMutation({ mutationFn: (data: ExpensePayload) => createExpense({ data: { monthId: data.month.id, amount: data.amount, description: data.description, category: data.category, expenseType: data.expenseType, expenseDate: data.expenseDate, paidById: data.paidBy?.id ?? null } }), onSuccess, onError })
-}
-
-export function useUpdateExpense(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Expense updated', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<ExpensePayload> }) => updateExpense({ data: { id, ...(data.amount !== undefined && { amount: data.amount }), description: data.description, category: data.category, expenseType: data.expenseType, expenseDate: data.expenseDate, paidById: data.paidBy === null ? null : data.paidBy?.id } }), onSuccess, onError })
-}
-
-export function useDeleteExpense(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Expense deleted', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
-  return useMutation({ mutationFn: (id: number) => deleteExpense({ data: { id } }), onSuccess, onError })
-}
-
-export function useCreateDeposit(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Deposit added', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.deposits(monthId)) })
-  return useMutation({ mutationFn: (data: DepositPayload) => createDeposit({ data: { memberId: data.member.id, monthId: data.month.id, amount: data.amount, depositDate: data.depositDate, description: data.description } }), onSuccess, onError })
-}
-
-export function useUpdateDeposit(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Deposit updated', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.deposits(monthId)) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<DepositPayload> }) => updateDeposit({ data: { id, ...(data.member && { memberId: data.member.id }), ...(data.amount !== undefined && { amount: data.amount }), depositDate: data.depositDate, description: data.description } }), onSuccess, onError })
-}
-
-export function useDeleteDeposit(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Deposit deleted', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.deposits(monthId)) })
-  return useMutation({ mutationFn: (id: number) => deleteDeposit({ data: { id } }), onSuccess, onError })
-}
-
-export function useCreateRent(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Rent set', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.rents(monthId)) })
-  return useMutation({ mutationFn: (data: RentPayload) => createRent({ data: { memberId: data.member.id, monthId: data.month.id, amount: data.amount } }), onSuccess, onError })
-}
-
-export function useUpdateRent(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Rent updated', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.rents(monthId)) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<RentPayload> }) => updateRent({ data: { id, ...(data.member && { memberId: data.member.id }), ...(data.month && { monthId: data.month.id }), ...(data.amount !== undefined && { amount: data.amount }) } }), onSuccess, onError })
-}
-
-export function useDeleteRent(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Rent removed', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.rents(monthId)) })
-  return useMutation({ mutationFn: (id: number) => deleteRent({ data: { id } }), onSuccess, onError })
-}
-
-export function useCreatePreviousBalance(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Previous balance set', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.previousBalances(monthId)) })
-  return useMutation({ mutationFn: (data: PreviousBalancePayload) => createPreviousBalance({ data: { memberId: data.member.id, monthId: data.month.id, amount: data.amount, description: data.description } }), onSuccess, onError })
-}
-
-export function useUpdatePreviousBalance(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Previous balance updated', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.previousBalances(monthId)) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<PreviousBalancePayload> }) => updatePreviousBalance({ data: { id, ...(data.member && { memberId: data.member.id }), ...(data.month && { monthId: data.month.id }), ...(data.amount !== undefined && { amount: data.amount }), description: data.description } }), onSuccess, onError })
-}
-
-export function useDeletePreviousBalance(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Previous balance removed', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.previousBalances(monthId)) })
-  return useMutation({ mutationFn: (id: number) => deletePreviousBalance({ data: { id } }), onSuccess, onError })
-}
-
-// ── Approve / Reject ──────────────────────────────────
-
-export function useApproveMeal(monthId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => approveMeal({ data: { id } }),
-    onSuccess: () => {
-      toast.success('Meal approved')
-      invalidateMealForMonth(queryClient, monthId)
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-}
-
-export function useRejectMeal(monthId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => rejectMeal({ data: { id } }),
-    onSuccess: () => {
-      toast.success('Meal rejected')
-      invalidateMealForMonth(queryClient, monthId)
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-}
-
-export function useApproveBazar(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Bazar approved', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.bazar(monthId)) })
-  return useMutation({
-    mutationFn: (id: number) => approveBazar({ data: { id } }),
-    onSuccess, onError,
-  })
-}
-
-export function useRejectBazar(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Bazar rejected', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.bazar(monthId)) })
-  return useMutation({
-    mutationFn: (id: number) => rejectBazar({ data: { id } }),
-    onSuccess, onError,
-  })
-}
-
-export function useApproveExpense(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Expense approved', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
-  return useMutation({
-    mutationFn: (id: number) => approveExpense({ data: { id } }),
-    onSuccess, onError,
-  })
-}
-
-export function useRejectExpense(monthId: number) {
-  const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Expense rejected', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
-  return useMutation({
-    mutationFn: (id: number) => rejectExpense({ data: { id } }),
-    onSuccess, onError,
-  })
+  return useAction({ run: (id: number) => deleteMonth({ data: { id } }), success: 'Month deleted', refresh: refreshMonths })
 }

@@ -1,8 +1,8 @@
 import { and, eq, isNull, sum } from 'drizzle-orm'
 import { db } from '../db'
 import { bazar, deposits, expenses, meals, members, months, previousBalances, rents } from '../db/schema'
+import { mealTotal } from '../lib/meals'
 import { calculateMonth } from './balance'
-import { dailyCount } from './utils'
 
 type AmountTable = typeof bazar | typeof deposits | typeof rents | typeof previousBalances
 type AmountByMember = Map<number, number>
@@ -29,7 +29,7 @@ async function mealsByMember(monthId: number): Promise<AmountByMember> {
     .from(meals)
     .where(and(eq(meals.monthId, monthId), eq(meals.status, 'approved'), isNull(meals.deletedAt)))
     .groupBy(meals.memberId)
-  return new Map(rows.map((r) => [r.memberId, dailyCount(r)]))
+  return new Map(rows.map((r) => [r.memberId, mealTotal(r)]))
 }
 
 async function expenseTotals(monthId: number) {
@@ -49,7 +49,7 @@ async function expenseTotals(monthId: number) {
   return { totals, paidBy }
 }
 
-/** The only source of balances: the dashboard and every report read from here. */
+/** The only source of balances: every page reads from here. */
 export async function loadMonthBalances(monthId: number) {
   const [month] = await db.select().from(months).where(and(eq(months.id, monthId), isNull(months.deletedAt))).limit(1)
   if (!month) return null

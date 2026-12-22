@@ -1,38 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, asc, isNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { deposits } from '../db/schema'
 import { assertCanManageEntry, softDeleteEntry } from './entries'
 import { requireUser } from './middleware'
 import { assertCanManageMonth } from './utils'
-import { amount, description, id, idInput, input, isoDate, monthInput } from './validation'
+import { amount, description, id, idInput, input, isoDate } from './validation'
 
 const depositFields = z.object({ memberId: id, amount, description, depositDate: isoDate })
-
-export const listDepositsByMonth = createServerFn({ method: 'GET' as const })
-  .middleware([requireUser])
-  .validator(monthInput)
-  .handler(async ({ data }) => {
-    const rows = await db.query.deposits.findMany({
-      where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
-      orderBy: [asc(deposits.depositDate)],
-      with: { member: { columns: { id: true, name: true } } },
-    })
-    return rows.map((r) => ({
-      id: r.id,
-      memberId: r.memberId,
-      memberName: r.member.name,
-      monthId: r.monthId,
-      amount: Number(r.amount),
-      depositDate: r.depositDate,
-      description: r.description,
-      createdAt: r.createdAt?.toISOString(),
-      updatedAt: r.updatedAt?.toISOString() ?? null,
-      createdBy: r.createdBy,
-      updatedBy: r.updatedBy,
-    }))
-  })
 
 export const createDeposit = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
