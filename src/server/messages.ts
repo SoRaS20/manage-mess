@@ -6,7 +6,7 @@ import { chatReads, members, messages, users } from '../db/schema'
 import { GROUP_CHAT, MAX_MESSAGE_LENGTH } from '../lib/messages'
 import { chatTag } from '../lib/push'
 import { requireUser } from './middleware'
-import { canSignIn, ownProfile, personName } from './people'
+import { canSignIn, nameOf, ownProfile, personName } from './people'
 import { pushAlert } from './push'
 import type { SessionUser } from './session'
 import { id, input } from './validation'
@@ -14,7 +14,6 @@ import { id, input } from './validation'
 const chat = z.literal(GROUP_CHAT).or(id)
 
 const PAGE_SIZE = 40
-const ALERT_LENGTH = 200
 
 /**
  * The only messages a user may ever read: the mess's group chat, and private ones they sent or received.
@@ -109,13 +108,13 @@ export const listMessages = createServerFn({ method: 'GET' as const })
 
 /** An alert for everyone the message is for. */
 async function alertAbout(sender: SessionUser, chatId: number, body: string) {
-  const [{ name }] = await db.select({ name: personName }).from(users).leftJoin(members, ownProfile).where(eq(users.id, sender.id))
+  const name = await nameOf(sender.id)
   const toGroup = chatId === GROUP_CHAT
   // To the person receiving it, a private chat goes by the sender's ID.
   const theirChat = toGroup ? GROUP_CHAT : sender.id
   await pushAlert(toGroup ? and(eq(users.messId, sender.mess.id), ne(users.id, sender.id)) : eq(users.id, chatId), {
     title: toGroup ? `${name} to everyone` : name,
-    body: body.length > ALERT_LENGTH ? `${body.slice(0, ALERT_LENGTH)}…` : body,
+    body,
     url: `/messages?chat=${theirChat}`,
     tag: chatTag(theirChat),
   })

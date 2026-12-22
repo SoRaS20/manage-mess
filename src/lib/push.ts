@@ -10,6 +10,10 @@ export type PushAlert = {
 
 export const chatTag = (chatId: number) => `chat-${chatId}`
 
+const NOTICE_TAG = 'notice-'
+export const noticeTag = (noticeId: number) => `${NOTICE_TAG}${noticeId}`
+export const isNoticeTag = (tag: string) => tag.startsWith(NOTICE_TAG)
+
 const PUSH_SERVICES = ['fcm.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com']
 
 /** Browsers tell us where to send their alerts. Only real push services count, so nobody can aim the server elsewhere. */

@@ -1,5 +1,4 @@
 import { getPushKey, removePushSubscription, savePushSubscription } from '@/server/push-subscriptions'
-import { chatTag } from './push'
 
 /**
  * Alerts on this device while the app is closed.
@@ -63,10 +62,10 @@ export async function forgetDevice() {
   await (await currentSubscription())?.unsubscribe()
 }
 
-/** Clears a chat's alert from the phone once the chat has been read in the app. */
-export async function clearChatAlert(chatId: number) {
+/** Clears alerts from the phone once what they're about has been read in the app. */
+export async function clearDeviceAlerts(matches: (tag: string) => boolean) {
   if (!isSupported()) return
   const registration = await navigator.serviceWorker.getRegistration()
-  const shown = await registration?.getNotifications({ tag: chatTag(chatId) })
-  shown?.forEach((alert) => alert.close())
+  const shown = await registration?.getNotifications()
+  shown?.filter((alert) => matches(alert.tag)).forEach((alert) => alert.close())
 }

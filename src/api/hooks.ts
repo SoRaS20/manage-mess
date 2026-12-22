@@ -15,7 +15,8 @@ import { setRents } from '@/server/rents'
 import { getMonthlyReport } from '@/server/reports'
 import { updateMess } from '@/server/mess'
 import type { MealCounts } from '@/lib/meals'
-import { checkDeviceAlerts, clearChatAlert, turnOffDeviceAlerts, turnOnDeviceAlerts } from '@/lib/device-alerts'
+import { chatTag, isNoticeTag } from '@/lib/push'
+import { checkDeviceAlerts, clearDeviceAlerts, turnOffDeviceAlerts, turnOnDeviceAlerts } from '@/lib/device-alerts'
 import { forgetUser, useUser } from '@/lib/session'
 import type { Meal, Member, MemberPayload, MoneyEntryInput } from './types'
 
@@ -146,7 +147,13 @@ const refreshNotifications = (queryClient: QueryClient) => queryClient.invalidat
 /** Happens by itself when the list is seen, so it says nothing. */
 export function useMarkNotificationsRead() {
   const queryClient = useQueryClient()
-  return useMutation({ mutationFn: () => markNotificationsRead(), onSuccess: () => refreshNotifications(queryClient) })
+  return useMutation({
+    mutationFn: () => markNotificationsRead(),
+    onSuccess: () => {
+      void clearDeviceAlerts(isNoticeTag)
+      return refreshNotifications(queryClient)
+    },
+  })
 }
 
 export function useAnswerNotice() {
@@ -184,7 +191,7 @@ export function useMarkChatRead() {
   return useMutation({
     mutationFn: (data: Parameters<typeof markChatRead>[0]['data']) => markChatRead({ data }),
     onSuccess: (_, { chatId }) => {
-      void clearChatAlert(chatId)
+      void clearDeviceAlerts((tag) => tag === chatTag(chatId))
       return queryClient.invalidateQueries({ queryKey: chatsKey })
     },
   })

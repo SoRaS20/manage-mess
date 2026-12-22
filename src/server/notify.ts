@@ -2,7 +2,9 @@ import { and, eq, exists, inArray, isNull, ne, not, or, type SQL } from 'drizzle
 import { db } from '../db'
 import { members, notices, notifications, users } from '../db/schema'
 import type { NoticePage, NoticeTopic } from '../lib/notices'
-import { canSignIn, isAdmin, ownProfile } from './people'
+import { noticeTag } from '../lib/push'
+import { canSignIn, isAdmin, nameOf, ownProfile } from './people'
+import { pushAlert } from './push'
 import type { SessionUser } from './session'
 
 type Notice = {
@@ -43,7 +45,7 @@ const alreadyTold = (sender: SessionUser, { topic, monthId }: Notice) =>
       ),
   )
 
-/** Sends a notice to everyone in the sender's mess who matches and can sign in. Returns how many people got it. */
+/** Sends a notice, with a phone alert, to everyone in the sender's mess who matches and can sign in. Returns how many people got it. */
 export async function send(sender: SessionUser, audience: Audience, notice: Notice): Promise<number> {
   const recipients = await db
     .select({ id: users.id })
@@ -60,13 +62,17 @@ export async function send(sender: SessionUser, audience: Audience, notice: Noti
     )
   if (recipients.length === 0) return 0
 
-  await db.transaction(async (tx) => {
-    const [{ id: noticeId }] = await tx
+  const userIds = recipients.map(({ id }) => id)
+  const noticeId = await db.transaction(async (tx) => {
+    const [{ id }] = await tx
       .insert(notices)
       .values({ ...notice, messId: sender.mess.id, createdBy: sender.id })
       .returning({ id: notices.id })
-    await tx.insert(notifications).values(recipients.map(({ id }) => ({ noticeId, userId: id })))
+    await tx.insert(notifications).values(userIds.map((userId) => ({ noticeId: id, userId })))
+    return id
   })
+  // Opens the list, not the notice's own page, because that's what marks it as read.
+  await pushAlert(inArray(users.id, userIds), { title: await nameOf(sender.id), body: notice.body, url: '/notifications', tag: noticeTag(noticeId) })
   return recipients.length
 }
 

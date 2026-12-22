@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { useMarkNotificationsRead, useMembers, useMessageAdmins, useNotifications, useSendAnnouncement, useSentNotices } from '@/api/hooks'
 import type { Notification, SentNotice } from '@/api/types'
 import { ConsentDialog } from '@/components/consent-dialog'
+import { DeviceAlertsPrompt } from '@/components/device-alerts'
 import { Acknowledge, Choice, DialogForm, Field } from '@/components/form'
 import { Avatar, EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
@@ -35,6 +36,7 @@ function NotificationsPage() {
           <Send /> {isAdmin ? 'Send a notice' : 'Message the admins'}
         </Button>
       </PageHeader>
+      <DeviceAlertsPrompt />
       {isAdmin ? (
         <div className="mb-5 max-w-xs">
           <Choice label="Show" hideLabel fill options={[{ value: 'received', label: 'Received' }, { value: 'sent', label: 'Sent' }]} value={view} onChange={setView} />

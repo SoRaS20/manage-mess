@@ -5,13 +5,13 @@ import { Choice } from '@/components/form'
 import { Button } from '@/components/ui/button'
 
 const DISMISSED_KEY = 'alerts-prompt-dismissed'
-const LABEL = 'Alerts for messages when the app is closed'
+const LABEL = 'Alerts when the app is closed'
 
 function InstallSteps() {
   return <>First add this app to your Home Screen: tap Share, then Add to Home Screen. Open it from there, sign in, and turn alerts on.</>
 }
 
-/** Offers alerts above the chats until someone turns them on or says no. */
+/** Offers alerts above the chats and notifications until someone turns them on or says no. */
 export function DeviceAlertsPrompt() {
   const { data: alerts } = useDeviceAlerts()
   const setAlerts = useSetDeviceAlerts()
@@ -23,11 +23,11 @@ export function DeviceAlertsPrompt() {
     setDismissed(true)
   }
   return (
-    <section aria-label="Message alerts" className="mb-5 rounded-2xl bg-accent px-4 py-4 text-accent-foreground">
+    <section aria-label="Phone alerts" className="mb-5 rounded-2xl bg-accent px-4 py-4 text-accent-foreground">
       <p className="flex items-center gap-2 font-medium">
-        <BellRing className="size-5 shrink-0" /> Get messages when the app is closed
+        <BellRing className="size-5 shrink-0" /> Get alerts when the app is closed
       </p>
-      <p className="mt-1 text-sm">{alerts === 'install' ? <InstallSteps /> : 'This device shows an alert when someone writes to you.'}</p>
+      <p className="mt-1 text-sm">{alerts === 'install' ? <InstallSteps /> : 'This device shows new messages and notifications, such as approvals.'}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {alerts === 'off' ? (
           <Button disabled={setAlerts.isPending} onClick={() => setAlerts.mutate(true)}>
