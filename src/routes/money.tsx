@@ -1,5 +1,5 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Plus, Scale } from 'lucide-react'
 import { useLedger } from '@/api/hooks'
 import type { LedgerEntry, LedgerEntryType, Month } from '@/api/types'
 import { useEntrySheet } from '@/components/entry-sheet'
@@ -8,10 +8,11 @@ import { MoneyRow } from '@/components/money-list'
 import { MonthGate } from '@/components/month-gate'
 import { EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { formatRelativeDay } from '@/lib/dates'
 import { ENTRY_TYPES } from '@/lib/entries'
 import { useMoney, useToday } from '@/lib/mess'
+import { cn } from '@/lib/utils'
 
 type Filter = 'all' | 'waiting' | LedgerEntryType
 
@@ -66,7 +67,12 @@ function MoneyPage({ month }: { month: Month }) {
 
   return (
     <>
-      <PageHeader title="Money" description={show === 'all' ? `${entries.length} entries this month` : `${FILTER_LABELS[show]}: ${money(total)}`} />
+      <PageHeader title="Money" description={show === 'all' ? `${entries.length} entries this month` : `${FILTER_LABELS[show]}: ${money(total)}`}>
+        {/* The menu has this on larger screens. */}
+        <Link to="/balances" className={cn(buttonVariants({ variant: 'outline' }), 'md:hidden')}>
+          <Scale /> Balances
+        </Link>
+      </PageHeader>
       <div className="mb-5">
         <Choice
           label="Show"

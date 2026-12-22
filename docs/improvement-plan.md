@@ -36,6 +36,7 @@ Listed in recommended order.
 | 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
 | 11c | Notifications between admins and members, with notices people have to agree to | `src/server/notify.ts`, `src/server/entry-notices.ts`, `src/lib/rules.ts`, `src/routes/notifications.tsx`, `src/components/consent-dialog.tsx` | Done |
 | 11d | Messages: one group chat for the mess, and private chats between any two people | `src/server/messages.ts`, `src/server/people.ts`, `src/lib/messages.ts`, `src/routes/messages.tsx` | Done |
+| 11e | Sounds for new messages and notifications, and both in the main menu | `src/lib/sounds.ts`, `src/components/alert-sounds.tsx`, `src/components/app-shell.tsx` | Done |
 | 12 | Enter meals with one tap each; fill a day for everyone or copy the previous day | `src/server/meals.ts`, `src/routes/meals.tsx`, `src/components/meal-row.tsx` | Done |
 | 13 | Copy rents and final balances, credits included, from last month | `src/components/member-amounts-form.tsx`, `src/server/entries.ts` | Done, as buttons in the Add form instead of a wizard |
 | 14 | One list of everything waiting for approval | `src/routes/index.tsx` | Done, on Home instead of a separate page |
@@ -83,6 +84,7 @@ Redesigned December 2026 around the questions people open the app with.
 | Start (`/start`) | Setting up a new mess, while signed out |
 
 - The month chosen at the top applies to every page and is kept in the address (`?month=`).
+- On computers every page is in the left menu. On phones the bottom bar has Home, Meals, Money and Chat, the bell is at the top, and Balances opens from Home and Money.
 - **Add** opens one form for bazar, bills, deposits, rent and previous dues.
 - Old addresses (`/ledger`, `/reports`, `/profile`, `/months/<id>`) redirect to the new pages.
 - Words used on screen: "Bills" for expenses, "Waiting" for pending, "Mess fund" when no member paid, "Monthly bill" and "Daily cost" for billable and regular expenses.
@@ -106,7 +108,7 @@ One installation holds any number of messes. Users, members and months belong to
 
 ## Notifications and agreement
 
-Notices appear under the bell, which checks for new ones every minute while the app is open. Nothing is sent by email, SMS or push. Only people with a login get them, and nobody is told about their own actions.
+Notices appear on the Notifications page, which checks for new ones every minute while the app is open. Nothing is sent by email, SMS or push. Only people with a login get them, and nobody is told about their own actions.
 
 - **Managers and admins hear about** bazar, bills and meals waiting for approval. A member's meal changes make one notice until it is read.
 - **Members hear about** entries approved, rejected, changed or deleted, deposits, rent, months closing or reopening, and changes to their role or password. Approved meals stay quiet.
@@ -127,6 +129,14 @@ Every mess has one group chat, "Everyone", and each person can write privately t
 - **Not included:** smaller groups, pictures, and editing or deleting a message.
 
 Run `pnpm db:push` before deploying, to add the `message` and `chat_read` tables.
+
+## Sounds
+
+New messages and new notifications each play their own short sound, including while the chat is open. `AlertSounds` compares the newest ID with the last one it saw, so opening the app is silent. The browser makes the notes itself, so there are no audio files.
+
+- **Turning it off:** under Account. The choice is kept on each device.
+- **Only while the app is on screen.** Checking stops in a hidden tab, so the database can go to sleep. Anything missed plays once when the app is opened again.
+- **Browsers block sound** until someone has clicked or typed after the page loads.
 
 ## How the final amount is worked out
 

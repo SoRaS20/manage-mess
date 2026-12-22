@@ -80,7 +80,7 @@ export const listChats = createServerFn({ method: 'GET' as const })
         return {
           ...c,
           unread: unread.get(c.id) ?? 0,
-          last: last ? { id: last.id, body: last.body, senderName: last.senderId === user.id ? 'You' : last.senderName, createdAt: last.createdAt.toISOString() } : null,
+          last: last ? { id: last.id, body: last.body, senderName: last.senderName, isMine: last.senderId === user.id, createdAt: last.createdAt.toISOString() } : null,
         }
       })
   })

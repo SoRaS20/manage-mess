@@ -78,7 +78,7 @@ function ChatList({ chats, openId }: { chats: Chat[]; openId: number | undefined
                   {chat.last ? <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(chat.last.createdAt)}</span> : null}
                 </span>
                 <span className={cn('block truncate text-sm', chat.unread ? 'font-medium' : 'text-muted-foreground')}>
-                  {chat.last ? `${chat.last.senderName}: ${chat.last.body}` : chat.id === GROUP_CHAT ? 'Everyone in the mess can read this' : 'No messages yet'}
+                  {chat.last ? `${chat.last.isMine ? 'You' : chat.last.senderName}: ${chat.last.body}` : chat.id === GROUP_CHAT ? 'Everyone in the mess can read this' : 'No messages yet'}
                 </span>
               </span>
               {chat.unread ? (

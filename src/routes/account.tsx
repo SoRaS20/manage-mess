@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Link, createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CalendarRange, ChevronRight, KeyRound, LogOut, MonitorSmartphone, Settings, Users } from 'lucide-react'
@@ -20,6 +20,7 @@ import { monthLabel } from '@/lib/format'
 import { sortMonths, useSelectedMonth } from '@/lib/month'
 import { queryClient } from '@/lib/query'
 import { useUser } from '@/lib/session'
+import { playSound, setSoundsOn, soundsOn, subscribeToSounds } from '@/lib/sounds'
 import { useTheme } from '@/providers/theme-provider'
 import { changePasswordServerFn, listSessionsServerFn, logoutServerFn, revokeOtherSessionsServerFn, revokeSessionServerFn } from '@/server/auth'
 
@@ -33,6 +34,7 @@ function AccountPage() {
   const user = useUser()
   const router = useRouter()
   const { theme, setTheme } = useTheme()
+  const sounds = useSyncExternalStore(subscribeToSounds, soundsOn, () => true)
   const { data: members } = useMembers()
   const [dialog, setDialog] = useState<'password' | 'devices' | null>(null)
   const member = members?.find((m) => m.id === user?.memberId)
@@ -77,13 +79,23 @@ function AccountPage() {
 
       {member ? <MyMonths memberId={member.id} /> : null}
 
-      <div className="mb-6">
+      <div className="mb-6 space-y-5">
         <Choice
           label="Appearance"
           fill
           options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'Same as device' }]}
           value={theme}
           onChange={setTheme}
+        />
+        <Choice
+          label="Sound for new messages and notifications"
+          fill
+          options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]}
+          value={sounds ? 'on' : 'off'}
+          onChange={(v) => {
+            setSoundsOn(v === 'on')
+            playSound('notification')
+          }}
         />
       </div>
 
