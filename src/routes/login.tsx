@@ -1,4 +1,4 @@
-import { createFileRoute, useHydrated, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useHydrated, useLocation, useNavigate } from '@tanstack/react-router'
 import { zodValidator } from '@tanstack/zod-adapter'
 import { useState } from 'react'
 import { z } from 'zod'
@@ -9,7 +9,7 @@ import { queryClient } from '@/lib/query'
 import { loginServerFn } from '@/server/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Field } from '@/components/form'
+import { Field, FormError } from '@/components/form'
 
 const loginSearchSchema = z.object({
   redirect: z.string().catch('/'),
@@ -80,17 +80,19 @@ function LoginPage() {
           <Field label="Password" error={errors.password?.message}>
             <Input type="password" {...form.register('password')} autoComplete="current-password" aria-invalid={!!errors.password} className="h-12" />
           </Field>
-          {error ? (
-            <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
+          <FormError message={error} />
           <Button type="submit" size="lg" className="w-full" disabled={loading || !hydrated}>
             {loading ? <Loader2 className="animate-spin" /> : null}
             Sign in
           </Button>
         </form>
-        <p className="mt-6 text-sm text-muted-foreground">No login yet? Ask your mess admin.</p>
+        <p className="mt-6 text-sm text-muted-foreground">Joining a mess? Ask its admin for a login.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Running one?{' '}
+          <Link to="/start" className="font-medium text-primary underline underline-offset-2">
+            Set up a new mess
+          </Link>
+        </p>
       </div>
     </main>
   )

@@ -8,10 +8,11 @@ import { MonthGate } from '@/components/month-gate'
 import { MoneyRow, ReviewButtons } from '@/components/money-list'
 import { LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
-import { Button } from '@/components/ui/button'
-import { addDays, daysOf, formatDay, formatRelativeDay, todayISO } from '@/lib/dates'
-import { formatNumber, formatTaka } from '@/lib/format'
-import { MEAL_SLOTS } from '@/lib/meals'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { addDays, daysOf, formatDay, formatRelativeDay } from '@/lib/dates'
+import { formatNumber } from '@/lib/format'
+import { describeMeals } from '@/lib/meals'
+import { useMealTypes, useMoney, useToday } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -25,17 +26,30 @@ function HomePage({ month }: { month: Month }) {
   const user = useUser()
   const { data: members } = useMembers()
   const me = members?.find((m) => m.id === user?.memberId)
-
+  const isAdmin = user?.role === 'ADMIN'
   const manager = !month.manager ? <NoManager /> : month.managerId === me?.id ? "You're this month's manager" : `${month.manager.name} is this month's manager`
 
   return (
     <>
       <PageHeader title={`Hello, ${me?.name ?? user?.username}`} description={manager} />
+      {isAdmin && members?.length === 1 ? <AddMembersPrompt /> : null}
       <BalanceHero month={month} />
       {canManage && !month.closed ? <Waiting month={month} /> : null}
       <MyMeals month={month} />
       <RecentMoney month={month} />
     </>
+  )
+}
+
+/** The one thing left to do after setting up a mess. */
+function AddMembersPrompt() {
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-accent px-5 py-4 text-accent-foreground">
+      <p className="min-w-48 flex-1 font-medium">Your mess is ready. Next, add the people in it.</p>
+      <Link to="/members" className={buttonVariants()}>
+        Add members
+      </Link>
+    </div>
   )
 }
 
@@ -52,6 +66,7 @@ function NoManager() {
 
 /** The answer most people open the app for: what do I owe? */
 function BalanceHero({ month }: { month: Month }) {
+  const money = useMoney()
   const memberId = useUser()?.memberId
   const { data: report, isLoadingError, refetch } = useMonthlyReport(month.id)
 
@@ -71,10 +86,10 @@ function BalanceHero({ month }: { month: Month }) {
         <div className="min-w-0 flex-1">
           <p className="text-muted-foreground">{label}</p>
           <p className={cn('text-4xl font-bold tracking-tight tabular-nums', mine && amount > 0 && 'text-destructive', mine && amount < 0 && 'text-success')}>
-            {formatTaka(Math.abs(amount))}
+            {money(Math.abs(amount))}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {formatTaka(mine?.totalCharges ?? report.totals.totalCharges)} charged, {formatTaka(mine?.totalPaid ?? report.totals.totalPaid)} paid so far
+            {money(mine?.totalCharges ?? report.totals.totalCharges)} charged, {money(mine?.totalPaid ?? report.totals.totalPaid)} paid so far
           </p>
         </div>
         <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
@@ -85,11 +100,12 @@ function BalanceHero({ month }: { month: Month }) {
 }
 
 function MonthFigures({ summary }: { summary: MonthlyReport['summary'] }) {
+  const money = useMoney()
   const figures = [
-    ['Meal rate', formatTaka(summary.mealRate)],
+    ['Meal rate', money(summary.mealRate)],
     ['Meals', formatNumber(summary.totalMeals)],
-    ['Bazar', formatTaka(summary.totalBazar)],
-    ['Bills', formatTaka(summary.totalExpenses)],
+    ['Bazar', money(summary.totalBazar)],
+    ['Bills', money(summary.totalExpenses)],
   ]
   return (
     <dl className="grid grid-cols-2 gap-px border-t bg-border sm:grid-cols-4">
@@ -109,7 +125,7 @@ function MyMeals({ month }: { month: Month }) {
   const { data: meals } = useMeals(month.id)
 
   const me = members?.find((m) => m.id === memberId)
-  const today = todayISO()
+  const today = useToday()
   const days = [today, addDays(today, 1)].filter((day) => daysOf(month).includes(day))
   if (!me || !me.active || !meals || !days.length || month.closed) return null
 
@@ -117,7 +133,7 @@ function MyMeals({ month }: { month: Month }) {
     <Section title="My meals">
       <ul>
         {days.map((day) => (
-          <MealRow key={day} month={month} day={day} member={me} meal={meals.find((m) => m.memberId === me.id && m.recordDate === day)} title={formatRelativeDay(day)} />
+          <MealRow key={day} month={month} day={day} member={me} meal={meals.find((m) => m.memberId === me.id && m.recordDate === day)} title={formatRelativeDay(day, today)} />
         ))}
       </ul>
     </Section>
@@ -128,6 +144,7 @@ const WAITING_PREVIEW = 5
 
 /** Everything the manager has to decide, in one place. */
 function Waiting({ month }: { month: Month }) {
+  const mealTypes = useMealTypes(month)
   const { meals: waitingMeals, money: waitingMoney, count: total, isLoadingError, refetch } = useWaiting(month.id)
   const approveAll = useApproveAllMeals(month.id)
   const [showAll, setShowAll] = useState(false)
@@ -159,7 +176,7 @@ function Waiting({ month }: { month: Month }) {
             <Link to="/meals" search={{ day: meal.recordDate }} className="min-w-0 flex-1">
               <span className="block truncate font-medium">{meal.memberName}'s meals</span>
               <span className="text-sm text-muted-foreground">
-                {formatDay(meal.recordDate)}: {MEAL_SLOTS.filter((s) => meal[s.field] > 0).map((s) => `${meal[s.field]} ${s.label.toLowerCase()}`).join(', ') || 'no meals'}
+                {formatDay(meal.recordDate)}: {describeMeals(meal.counts, mealTypes)}
               </span>
             </Link>
             <ReviewButtons monthId={month.id} type="meal" id={meal.id} label={`${meal.memberName}'s meals`} />

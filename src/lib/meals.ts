@@ -1,16 +1,20 @@
-import type { MealCounts, MealSlot } from '@/api/types'
+import type { MealType, MessSettings } from './mess-settings'
 
-export const MAX_MEAL_COUNT = 3
+/** How many of each meal, by meal type key. */
+export type MealCounts = Record<string, number>
 
-export const MEAL_SLOTS: Array<{ slot: MealSlot; field: keyof MealCounts; label: string }> = [
-  { slot: 'breakfast', field: 'breakfastCount', label: 'Breakfast' },
-  { slot: 'lunch', field: 'lunchCount', label: 'Lunch' },
-  { slot: 'dinner', field: 'dinnerCount', label: 'Dinner' },
-]
+export const activeOnly = <T extends { archived: boolean }>(items: T[]) => items.filter((item) => !item.archived)
 
-export const NO_MEALS: MealCounts = { breakfastCount: 0, lunchCount: 0, dinnerCount: 0 }
+/** The one rule for counting meals, shared by the screens, the server and the reports. */
+export function mealTotal(counts: MealCounts, mealTypes: MealType[]): number {
+  return mealTypes.reduce((sum, type) => sum + (counts[type.key] ?? 0) * type.weight, 0)
+}
 
-/** Breakfast counts as half a meal. The one rule shared by the screens, the server and the reports. */
-export function mealTotal(meal: MealCounts): number {
-  return meal.breakfastCount * 0.5 + meal.lunchCount + meal.dinnerCount
+/** What "fill the day" enters for someone. */
+export const usualMeals = ({ mealTypes }: MessSettings): MealCounts => Object.fromEntries(activeOnly(mealTypes).map((type) => [type.key, type.defaultCount]))
+
+/** "1 lunch, 2 dinner" */
+export function describeMeals(counts: MealCounts, mealTypes: MealType[]): string {
+  const parts = mealTypes.filter((type) => counts[type.key] > 0).map((type) => `${counts[type.key]} ${type.name.toLowerCase()}`)
+  return parts.join(', ') || 'no meals'
 }

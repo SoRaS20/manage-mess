@@ -9,7 +9,8 @@ import { Avatar, EmptyState, LoadingRows, PageHeader, Section } from '@/componen
 import { QueryError } from '@/components/query-state'
 import { Statement } from '@/components/statement'
 import { formatFullDate } from '@/lib/dates'
-import { formatNumber, formatTaka } from '@/lib/format'
+import { formatNumber } from '@/lib/format'
+import { useMealTypes, useMess, useMoney } from '@/lib/mess'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +22,7 @@ export const Route = createFileRoute('/balances')({
 function BalancesPage({ month }: { month: Month }) {
   const { view } = Route.useSearch()
   const navigate = useNavigate()
+  const money = useMoney()
   const { data: report, isLoadingError, refetch } = useMonthlyReport(month.id)
 
   if (isLoadingError) return <><PageHeader title="Balances" /><Section><QueryError what="the balances" onRetry={refetch} /></Section></>
@@ -31,7 +33,7 @@ function BalancesPage({ month }: { month: Month }) {
 
   return (
     <>
-      <PageHeader title="Balances" description={`Members owe ${formatTaka(owed)}.${owing > 0 ? ` The mess owes back ${formatTaka(owing)}.` : ''}`}>
+      <PageHeader title="Balances" description={`Members owe ${money(owed)}.${owing > 0 ? ` The mess owes back ${money(owing)}.` : ''}`}>
         <div className="w-44">
           <Choice
             label="View"
@@ -53,7 +55,7 @@ function BalancesPage({ month }: { month: Month }) {
       ) : (
         <BalanceList report={report} />
       )}
-      <HowItWorks summary={report.summary} />
+      <HowItWorks month={month} summary={report.summary} />
     </>
   )
 }
@@ -97,7 +99,11 @@ const COLUMNS: Array<{ field: Exclude<keyof MonthlyReport['totals'], 'netDue' | 
 ]
 
 function BalanceTable({ report }: { report: MonthlyReport }) {
-  const cell = (field: (typeof COLUMNS)[number]['field'], value: number) => (field === 'meals' ? formatNumber(value) : formatTaka(value))
+  const money = useMoney()
+  const { usesRent, usesPreviousDues } = useMess().settings
+  const isOff = { rent: !usesRent, previousBalance: !usesPreviousDues }
+  const columns = COLUMNS.filter(({ field }) => !(field in isOff && isOff[field as keyof typeof isOff] && report.totals[field] === 0))
+  const cell = (field: (typeof COLUMNS)[number]['field'], value: number) => (field === 'meals' ? formatNumber(value) : money(value))
   const sticky = 'sticky left-0 bg-card text-left font-medium'
 
   return (
@@ -107,7 +113,7 @@ function BalanceTable({ report }: { report: MonthlyReport }) {
           <tr>
             <th scope="col" className={sticky}>Member</th>
             <th scope="col" className="font-medium">Final</th>
-            {COLUMNS.map((c) => <th key={c.field} scope="col" className="font-medium">{c.label}</th>)}
+            {columns.map((c) => <th key={c.field} scope="col" className="font-medium">{c.label}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -115,15 +121,15 @@ function BalanceTable({ report }: { report: MonthlyReport }) {
             <tr key={m.memberId}>
               <th scope="row" className={sticky}>{m.memberName}</th>
               <td><NetDue amount={m.netDue} /></td>
-              {COLUMNS.map((c) => <td key={c.field} className={cn(c.strong && 'font-semibold')}>{cell(c.field, m[c.field])}</td>)}
+              {columns.map((c) => <td key={c.field} className={cn(c.strong && 'font-semibold')}>{cell(c.field, m[c.field])}</td>)}
             </tr>
           ))}
         </tbody>
         <tfoot className="font-semibold">
           <tr>
             <th scope="row" className={sticky}>Total</th>
-            <td>{formatTaka(report.totals.netDue)}</td>
-            {COLUMNS.map((c) => <td key={c.field}>{cell(c.field, report.totals[c.field])}</td>)}
+            <td>{money(report.totals.netDue)}</td>
+            {columns.map((c) => <td key={c.field}>{cell(c.field, report.totals[c.field])}</td>)}
           </tr>
         </tfoot>
       </table>
@@ -131,17 +137,30 @@ function BalanceTable({ report }: { report: MonthlyReport }) {
   )
 }
 
-function HowItWorks({ summary }: { summary: MonthlyReport['summary'] }) {
+const BILL_KINDS = [
+  { kind: 'billable', label: 'Monthly bills', total: 'totalBillableExpenses' },
+  { kind: 'regular', label: 'Daily costs', total: 'totalRegularExpenses' },
+] as const
+
+function HowItWorks({ month, summary }: { month: Month; summary: MonthlyReport['summary'] }) {
+  const money = useMoney()
+  const uneven = useMealTypes(month).filter((type) => !type.archived && type.weight !== 1)
   return (
     <details className="text-sm text-muted-foreground">
       <summary className="inline-flex min-h-10 cursor-pointer items-center font-medium text-foreground">How is this worked out?</summary>
       <ul className="mt-1 max-w-prose list-disc space-y-1.5 pl-5">
         <li>
-          One meal costs {formatTaka(summary.mealRate)}: {formatTaka(summary.totalBazar)} of bazar over {formatNumber(summary.totalMeals)} meals. Breakfast counts as half.
+          One meal costs {money(summary.mealRate)}: {money(summary.totalBazar)} of bazar over {formatNumber(summary.totalMeals)} meals.
+          {uneven.length ? ` ${uneven.map((type) => `Each ${type.name.toLowerCase()} counts as ${formatNumber(type.weight)}`).join('. ')}.` : ''}
         </li>
-        <li>
-          Bills of {formatTaka(summary.totalExpenses)} are shared by {summary.sharingCount} people, {formatTaka(summary.expenseSharePerMember)} each.
-        </li>
+        {BILL_KINDS.filter(({ total }) => summary[total] > 0).map(({ kind, label, total }) => (
+          <li key={kind}>
+            {label} of {money(summary[total])} are shared{' '}
+            {summary.billSplit[kind] === 'meals'
+              ? 'by meals eaten.'
+              : `equally by ${summary.sharingCount} ${summary.sharingCount === 1 ? 'person' : 'people'}, ${money(summary[total] / summary.sharingCount)} each.`}
+          </li>
+        ))}
         <li>Everyone gets credit for bazar and bills they paid, and for their deposits.</li>
         <li>Only approved entries count.</li>
       </ul>

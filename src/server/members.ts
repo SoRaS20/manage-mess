@@ -1,13 +1,13 @@
 import { createServerFn } from '@tanstack/react-start'
-import { and, eq, asc, sql, isNull } from 'drizzle-orm'
-import bcrypt from 'bcryptjs'
+import { and, eq, asc, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { members, users } from '../db/schema'
+import { createLogin } from './logins'
 import { requireAdmin, requireUser } from './middleware'
-import { id, idInput, input, isoDate, password, username } from './validation'
+import type { SessionUser } from './session'
+import { id, idInput, input, isoDate, personName } from './validation'
 
-const name = z.string().trim().min(2, 'Name must be 2-100 characters').max(100, 'Name must be 2-100 characters')
 const phone = z
   .string()
   .trim()
@@ -17,33 +17,24 @@ const phone = z
 // The form always sends these, so they only have to be valid when a login is being created.
 const loginFields = { createAppUser: z.boolean().optional(), username: z.string().optional(), password: z.string().optional() }
 
-/** Creates a member login and returns its user ID. */
-async function createLogin(rawUsername: string | undefined, rawPassword: string | undefined, createdBy: number): Promise<number> {
-  const login = input(z.object({ username, password }))({ username: rawUsername ?? '', password: rawPassword ?? '' })
+const createMemberLogin = (admin: SessionUser, login: { username?: string; password?: string }) =>
+  createLogin({ username: login.username ?? '', password: login.password ?? '', messId: admin.mess.id, role: 'MEMBER', createdBy: admin.id })
 
-  const existing = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(sql`LOWER(${users.username}) = LOWER(${login.username})`)
-    .limit(1)
-  if (existing.length > 0) throw new Error(`Username "${login.username}" is already taken`)
+/** Matches a member only if they belong to the user's own mess. */
+const ownMember = (user: SessionUser, memberId: number) => and(eq(members.id, memberId), eq(members.messId, user.mess.id), isNull(members.deletedAt))
 
-  const hash = await bcrypt.hash(login.password, 10)
-  const [created] = await db
-    .insert(users)
-    .values({ username: login.username, password: hash, role: 'MEMBER', createdBy })
-    .onConflictDoNothing()
-    .returning({ id: users.id })
-  if (!created) throw new Error(`Username "${login.username}" is already taken`)
-  return created.id
+async function findMember(user: SessionUser, memberId: number) {
+  const [member] = await db.select().from(members).where(ownMember(user, memberId)).limit(1)
+  if (!member) throw new Error('Member not found')
+  return member
 }
 
 export const listMembers = createServerFn({ method: 'GET' as const })
   .middleware([requireUser])
   .validator(() => ({}))
-  .handler(async () => {
+  .handler(async ({ context }) => {
     return db.query.members.findMany({
-      where: isNull(members.deletedAt),
+      where: and(eq(members.messId, context.user.mess.id), isNull(members.deletedAt)),
       orderBy: [asc(members.name)],
       with: { user: { columns: { id: true, username: true, role: true } } },
     })
@@ -51,13 +42,14 @@ export const listMembers = createServerFn({ method: 'GET' as const })
 
 export const createMember = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
-  .validator(input(z.object({ name, phone, joinDate: isoDate, ...loginFields })))
+  .validator(input(z.object({ name: personName, phone, joinDate: isoDate, ...loginFields })))
   .handler(async ({ data, context }) => {
-    const userId = data.createAppUser ? await createLogin(data.username, data.password, context.user.id) : null
+    const userId = data.createAppUser ? await createMemberLogin(context.user, data) : null
 
     const [member] = await db
       .insert(members)
       .values({
+        messId: context.user.mess.id,
         name: data.name,
         phone: data.phone || null,
         joinDate: data.joinDate,
@@ -75,7 +67,7 @@ export const updateMember = createServerFn({ method: 'POST' as const })
     input(
       z.object({
         id,
-        name: name.optional(),
+        name: personName.optional(),
         phone,
         joinDate: isoDate.optional(),
         active: z.boolean().optional(),
@@ -87,14 +79,13 @@ export const updateMember = createServerFn({ method: 'POST' as const })
   .handler(async ({ data, context }) => {
     const { id, createAppUser, username, password, phone, ...fields } = data
 
-    const [existing] = await db.select().from(members).where(and(eq(members.id, id), isNull(members.deletedAt))).limit(1)
-    if (!existing) throw new Error('Member not found')
+    const existing = await findMember(context.user, id)
     if (fields.banned && existing.userId === context.user.id) throw new Error("You can't ban yourself.")
 
     let userId: number | undefined
     if (createAppUser) {
       if (existing.userId) throw new Error('This member already has a login')
-      userId = await createLogin(username, password, context.user.id)
+      userId = await createMemberLogin(context.user, { username, password })
     }
 
     const [updated] = await db
@@ -109,16 +100,29 @@ export const toggleMemberActive = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(idInput)
   .handler(async ({ data, context }) => {
-    const [member] = await db.select().from(members).where(eq(members.id, data.id)).limit(1)
-    if (!member) throw new Error('Member not found')
+    const member = await findMember(context.user, data.id)
     const [updated] = await db.update(members).set({ active: !member.active, updatedBy: context.user.id }).where(eq(members.id, data.id)).returning()
     return updated
+  })
+
+/** Admins can change settings, members and months. Nobody can change their own role, so a mess always has an admin. */
+export const setMemberAdmin = createServerFn({ method: 'POST' as const })
+  .middleware([requireAdmin])
+  .validator(input(z.object({ id, admin: z.boolean() })))
+  .handler(async ({ data, context }) => {
+    const { userId } = await findMember(context.user, data.id)
+    if (!userId) throw new Error('This member needs a login first.')
+    if (userId === context.user.id) throw new Error("You can't change your own role.")
+    await db.update(users).set({ role: data.admin ? 'ADMIN' : 'MEMBER', updatedBy: context.user.id }).where(eq(users.id, userId))
+    return { success: true }
   })
 
 export const deleteMember = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(idInput)
   .handler(async ({ data, context }) => {
-    await db.update(members).set({ deletedAt: new Date(), deletedBy: context.user.id }).where(eq(members.id, data.id))
+    const member = await findMember(context.user, data.id)
+    if (member.userId === context.user.id) throw new Error("You can't delete yourself.")
+    await db.update(members).set({ deletedAt: new Date(), deletedBy: context.user.id }).where(eq(members.id, member.id))
     return { success: true }
   })

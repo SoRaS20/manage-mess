@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CalendarRange, ChevronRight, KeyRound, LogOut, MonitorSmartphone, Users } from 'lucide-react'
+import { CalendarRange, ChevronRight, KeyRound, LogOut, MonitorSmartphone, Settings, Users } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -55,7 +55,7 @@ function AccountPage() {
           <div className="min-w-0">
             <p className="truncate font-semibold">{member?.name ?? user?.username}</p>
             <p className="truncate text-sm text-muted-foreground">
-              {[`Signed in as ${user?.username}`, user?.role === 'ADMIN' ? 'Admin' : null, member?.phone].filter(Boolean).join(' · ')}
+              {[`Signed in as ${user?.username}`, user?.role === 'ADMIN' ? 'Admin' : null, user?.mess.name].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
@@ -68,6 +68,11 @@ function AccountPage() {
         <Link to="/months" className={rowClass}>
           <CalendarRange /> <span className="flex-1">Months</span> <ChevronRight />
         </Link>
+        {user?.role === 'ADMIN' ? (
+          <Link to="/settings" className={rowClass}>
+            <Settings /> <span className="flex-1">Settings</span> <ChevronRight />
+          </Link>
+        ) : null}
       </Section>
 
       {member ? <MyMonths memberId={member.id} /> : null}

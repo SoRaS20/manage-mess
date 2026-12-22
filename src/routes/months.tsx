@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { MONTH_NAMES, monthLabel } from '@/lib/format'
 import { sortMonths, useSelectedMonth } from '@/lib/month'
+import { monthOf } from '@/lib/dates'
+import { useToday } from '@/lib/mess'
 import { useUser } from '@/lib/session'
 
 export const Route = createFileRoute('/months')({
@@ -25,15 +27,16 @@ export const Route = createFileRoute('/months')({
 type MonthAction = { kind: 'new' } | { kind: 'edit' | 'manager' | 'close' | 'reopen' | 'delete'; month: Month }
 
 /** The month after the newest one, or the current month when starting out. */
-function nextMonth(months: Month[]): { year: number; monthNo: number } {
+function nextMonth(months: Month[], today: string): ReturnType<typeof monthOf> {
   const latest = sortMonths(months)[0]
-  if (!latest) return { year: new Date().getFullYear(), monthNo: new Date().getMonth() + 1 }
+  if (!latest) return monthOf(today)
   return latest.monthNo === 12 ? { year: latest.year + 1, monthNo: 1 } : { year: latest.year, monthNo: latest.monthNo + 1 }
 }
 
 function MonthsPage() {
   const { months, isLoadingError, refetch } = useSelectedMonth()
   const isAdmin = useUser()?.role === 'ADMIN'
+  const today = useToday()
   const navigate = useNavigate()
   const reopen = useSetMonthClosed()
   const remove = useDeleteMonth()
@@ -50,7 +53,7 @@ function MonthsPage() {
       <PageHeader title="Months" description="Each month has its own meals, money and manager.">
         {isAdmin ? (
           <Button onClick={() => setAction({ kind: 'new' })}>
-            <Plus /> Start {MONTH_NAMES[nextMonth(months).monthNo - 1]}
+            <Plus /> Start {MONTH_NAMES[nextMonth(months, today).monthNo - 1]}
           </Button>
         ) : null}
       </PageHeader>
@@ -100,7 +103,7 @@ function MonthsPage() {
         onOpenChange={(open) => !open && done()}
         title={target ? `Edit ${monthLabel(target)}` : 'Start a month'}
       >
-        <MonthForm month={target} suggested={nextMonth(months)} onDone={done} onDelete={target ? () => setAction({ kind: 'delete', month: target }) : undefined} />
+        <MonthForm month={target} suggested={nextMonth(months, today)} onDone={done} onDelete={target ? () => setAction({ kind: 'delete', month: target }) : undefined} />
       </Dialog>
 
       <Dialog open={action?.kind === 'manager'} onOpenChange={(open) => !open && done()} title={target ? `Manager for ${monthLabel(target)}` : ''} description="The manager approves entries and records payments.">

@@ -1,17 +1,20 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { approveBazar, createBazar, deleteBazar, rejectBazar, updateBazar } from '@/server/bazar'
 import { createDeposit, deleteDeposit, updateDeposit } from '@/server/deposits'
 import { approveExpense, createExpense, deleteExpense, rejectExpense, updateExpense } from '@/server/expenses'
 import { getLedgerByMonth } from '@/server/ledger'
 import { approveMeal, approvePendingMeals, fillDayMeals, getMealsByMonth, rejectMeal, setMeal } from '@/server/meals'
-import { createMember, listMembers, toggleMemberActive, updateMember } from '@/server/members'
+import { createMember, listMembers, setMemberAdmin, toggleMemberActive, updateMember } from '@/server/members'
 import { closeMonth, createMonth, deleteMonth, listMonths, reopenMonth, setManager, updateMonth } from '@/server/months'
 import { setPreviousBalances } from '@/server/previousBalances'
 import { setRents } from '@/server/rents'
 import { getMonthlyReport } from '@/server/reports'
-import { mealTotal } from '@/lib/meals'
-import type { Meal, MealCounts, Member, MemberPayload, MoneyEntryInput } from './types'
+import { updateMess } from '@/server/mess'
+import type { MealCounts } from '@/lib/meals'
+import { forgetUser } from '@/lib/session'
+import type { Meal, Member, MemberPayload, MoneyEntryInput } from './types'
 
 // ── Queries ────────────────────────────────────────────
 // Everything about a month sits under ['month', id], so one call can refresh it all.
@@ -103,11 +106,11 @@ export function useSetMeal(monthId: number, status: 'approved' | 'pending') {
     mutationKey,
     scope: { id: mutationKey.join('-') },
     mutationFn: ({ member, recordDate, counts }: { member: Pick<Member, 'id' | 'name'>; recordDate: string; counts: MealCounts }) =>
-      setMeal({ data: { memberId: member.id, monthId, recordDate, ...counts } }),
+      setMeal({ data: { memberId: member.id, monthId, recordDate, counts } }),
     onMutate: async ({ member, recordDate, counts }) => {
       await queryClient.cancelQueries({ queryKey: mealsKey(monthId) })
       queryClient.setQueryData<Meal[]>(mealsKey(monthId), (meals = []) => {
-        const change = { ...counts, dailyCount: mealTotal(counts), status }
+        const change = { counts, status }
         const isSame = (m: Meal) => m.memberId === member.id && m.recordDate === recordDate
         if (meals.some(isSame)) return meals.map((m) => (isSame(m) ? { ...m, ...change } : m))
         // Placeholder until the server's row arrives.
@@ -217,6 +220,29 @@ export function useUpdateMember() {
 
 export function useToggleMemberActive() {
   return useAction({ run: (id: number) => toggleMemberActive({ data: { id } }), success: 'Member updated', refresh: refreshMembers })
+}
+
+export function useSetMemberAdmin() {
+  return useAction({
+    run: (data: { id: number; admin: boolean }) => setMemberAdmin({ data }),
+    success: (_output, { admin }) => (admin ? 'Now an admin' : 'No longer an admin'),
+    refresh: refreshMembers,
+  })
+}
+
+// ── Mess ───────────────────────────────────────────────
+
+export function useSaveMess() {
+  const router = useRouter()
+  return useAction({
+    run: (data: Parameters<typeof updateMess>[0]['data']) => updateMess({ data }),
+    success: 'Settings saved',
+    refresh: async (queryClient) => {
+      // Settings travel with the signed-in user, and change how every open month is worked out.
+      await forgetUser()
+      await Promise.all([router.invalidate(), refreshMonths(queryClient)])
+    },
+  })
 }
 
 // ── Months ─────────────────────────────────────────────

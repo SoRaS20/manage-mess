@@ -33,6 +33,7 @@ Listed in recommended order.
 | 9b | Account and entry follow-ups: admin password reset, login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
+| 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
 | 12 | Enter meals with one tap each; fill a day for everyone or copy the previous day | `src/server/meals.ts`, `src/routes/meals.tsx`, `src/components/meal-row.tsx` | Done |
 | 13 | Copy rents and final balances, credits included, from last month | `src/components/member-amounts-form.tsx`, `src/server/entries.ts` | Done, as buttons in the Add form instead of a wizard |
 | 14 | One list of everything waiting for approval | `src/routes/index.tsx` | Done, on Home instead of a separate page |
@@ -46,12 +47,12 @@ The server enforces this on every request.
 | Action | Member | Month's manager | Admin |
 |---|---|---|---|
 | View months, entries, members and reports | Yes | Yes | Yes |
-| Add or change own meals, today onward | Needs approval | Yes | Yes |
-| Add bazar and expenses | Needs approval | Yes | Yes |
+| Add or change own meals, as early as the mess requires | May need approval | Yes | Yes |
+| Add bazar and expenses | If the mess allows it; may need approval | Yes | Yes |
 | Change other meals, including past dates | No | Yes | Yes |
 | Approve, reject, edit or delete entries | No | Yes | Yes |
 | Add deposits, rents and previous balances | No | Yes | Yes |
-| Manage members, months and managers | No | No | Yes |
+| Manage members, admins, months, managers and settings | No | No | Yes |
 
 Entries in a closed month can't be changed by anyone until an admin reopens it. Banned and deleted members lose access immediately.
 
@@ -74,7 +75,8 @@ Redesigned December 2026 around the questions people open the app with.
 | Meals (`/meals`) | Who eats what on this day? |
 | Money (`/money`) | What was spent and paid? |
 | Balances (`/balances`) | Who owes what, and why? |
-| Members, Months, Account | Set-up, used less often |
+| Members, Months, Settings, Account | Set-up, used less often |
+| Start (`/start`) | Setting up a new mess, while signed out |
 
 - The month chosen at the top applies to every page and is kept in the address (`?month=`).
 - **Add** opens one form for bazar, bills, deposits, rent and previous dues.
@@ -83,6 +85,18 @@ Redesigned December 2026 around the questions people open the app with.
 
 Compared with similar apps: Splitwise opens on balances and records who paid each expense. HostelShilpo counts breakfast, lunch and dinner per member per day, and keeps fixed bills apart from the meal rate. This was based on their public pages, not hands-on use.
 
+## Messes and their settings
+
+One installation holds any number of messes. Users, members and months belong to a mess, and meals and money belong to it through their month. `findMonth` and `assertOwnMembers` in `src/server/utils.ts` keep messes apart, so every server function that takes a month or member ID must go through them.
+
+- **Starting a mess:** anyone can do it at `/start`. They pick a type, which only fills in the form, adjust the settings and create their login. They become the admin, the first member and the manager of the first month.
+- **Settings:** stored as one document per mess and checked by `messSettings` in `src/lib/mess-settings.ts`. They cover the currency, time zone, meal types and what each counts as, usual meals, how early meals can change, bill categories, how bills are split, rent, previous dues, approvals and what members can add.
+- **Removing a meal type or bill category** hides it. Older entries keep their name and still count.
+- **Changing settings** affects open months. Closed months keep the balances and meal types they closed with.
+- **One login belongs to one mess,** and usernames are unique across all of them.
+
+**Upgrading an existing database:** run `node scripts/migrate-multi-mess.mjs "Name of your mess"` before deploying. It moves everything into the first mess, with the rules the app used to have built in, and also adds `month_snapshot`.
+
 ## How the final amount is worked out
 
 Decided December 2026: one figure covers food, bills and rent together.
@@ -90,14 +104,13 @@ Decided December 2026: one figure covers food, bills and rent together.
 **Net due** = meal cost + expense share + rent + previous balance − bazar paid − bills paid − deposits
 
 - Above zero, the member owes the mess. Below zero, the mess owes the member.
-- Meal cost is the member's meals × (total bazar ÷ total meals).
-- Billable and regular expenses are both split equally between active members and anyone who left but ate that month.
+- Meal cost is the member's meals × (total bazar ÷ total meals). Each mess decides how much each kind of meal counts.
+- Each mess chooses whether monthly bills and daily costs are split equally or by meals eaten. An equal split covers active members and anyone who left but ate that month.
 - Only approved meals, bazar and expenses count.
 - Closing a month saves its balances in `month_snapshot`. A closed month always shows what was saved, even if members change later.
 - A month can't close while entries are waiting. Reopening it discards the saved balances and works them out again.
 - Months closed before this existed are saved the first time someone opens them.
 
-A database without the `month_snapshot` table needs `node scripts/migrate-month-snapshots.mjs` before this version is deployed.
 
 Example: 2,400 in meals, a 500 expense share, 3,000 rent and a 3,500 deposit leaves 2,400 owed.
 

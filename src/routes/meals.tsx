@@ -10,9 +10,10 @@ import { MonthGate } from '@/components/month-gate'
 import { EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
-import { addDays, daysOf, formatDay, formatRelativeDay, nearestDay, parseISO, todayISO } from '@/lib/dates'
+import { addDays, daysOf, formatDay, formatRelativeDay, nearestDay, parseISO } from '@/lib/dates'
 import { formatNumber } from '@/lib/format'
-import { mealTotal } from '@/lib/meals'
+import { mealTotal, usualMeals } from '@/lib/meals'
+import { useMealTypes, useMess, useToday } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -33,8 +34,9 @@ function MealsPage({ month }: { month: Month }) {
   const user = useUser()
   const meals = useMeals(month.id)
   const members = useMembers()
+  const today = useToday()
 
-  const day = requestedDay && daysOf(month).includes(requestedDay) ? requestedDay : nearestDay(month)
+  const day = requestedDay && daysOf(month).includes(requestedDay) ? requestedDay : nearestDay(month, today)
 
   const header = (
     <PageHeader title="Meals">
@@ -83,16 +85,18 @@ function MealsPage({ month }: { month: Month }) {
 function DayView({ month, day, meals, people }: { month: Month; day: string; meals: Meal[]; people: Member[] }) {
   const { canManage } = useSelectedMonth()
   const user = useUser()
+  const mealTypes = useMealTypes(month)
+  const today = useToday()
   const canEdit = canManage && !month.closed
   const dayMeals = new Map(meals.filter((m) => m.recordDate === day).map((m) => [m.memberId, m]))
   const shown = people.filter((m) => (m.active && !m.banned) || dayMeals.has(m.id))
   const missing = shown.filter((m) => !dayMeals.has(m.id)).length
-  const total = [...dayMeals.values()].filter((m) => m.status === 'approved').reduce((sum, m) => sum + mealTotal(m), 0)
+  const total = [...dayMeals.values()].filter((m) => m.status === 'approved').reduce((sum, m) => sum + mealTotal(m.counts, mealTypes), 0)
 
   return (
     <>
       <DayStrip month={month} day={day} meals={meals} />
-      <Section title={formatRelativeDay(day)} action={<span className="text-sm text-muted-foreground tabular-nums">{formatNumber(total)} meals approved</span>}>
+      <Section title={formatRelativeDay(day, today)} action={<span className="text-sm text-muted-foreground tabular-nums">{formatNumber(total)} meals approved</span>}>
         {canEdit && missing > 0 ? <FillDay month={month} day={day} missing={missing} hasPrevious={meals.some((m) => m.recordDate === addDays(day, -1))} /> : null}
         <ul>
           {shown.map((member) => {
@@ -112,15 +116,25 @@ function DayView({ month, day, meals, people }: { month: Month; day: string; mea
 /** Fills only the people with nothing entered, so it never overwrites anyone's choice. */
 function FillDay({ month, day, missing, hasPrevious }: { month: Month; day: string; missing: number; hasPrevious: boolean }) {
   const fill = useFillDay(month.id)
+  const { settings } = useMess()
   const previousDay = addDays(day, -1)
+  const usual = usualMeals(settings)
+  const usualLabel = settings.mealTypes
+    .filter((type) => usual[type.key] > 0)
+    .map((type) => (usual[type.key] > 1 ? `${usual[type.key]} × ${type.name}` : type.name))
+    .join(' + ')
+  if (!usualLabel && !hasPrevious) return null
+
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-accent/50 px-4 py-3">
       <p className="w-full text-sm sm:w-auto sm:flex-1">
         {missing} {missing === 1 ? 'person has' : 'people have'} nothing entered. Fill them in with:
       </p>
-      <Button size="sm" onClick={() => fill.mutate({ recordDate: day })} disabled={fill.isPending}>
-        <Utensils /> Lunch + dinner
-      </Button>
+      {usualLabel ? (
+        <Button size="sm" onClick={() => fill.mutate({ recordDate: day })} disabled={fill.isPending}>
+          <Utensils /> {usualLabel}
+        </Button>
+      ) : null}
       {hasPrevious ? (
         <Button size="sm" variant="outline" onClick={() => fill.mutate({ recordDate: day, copyFrom: previousDay })} disabled={fill.isPending}>
           <Copy /> Same as {formatDay(previousDay)}
@@ -131,7 +145,7 @@ function FillDay({ month, day, missing, hasPrevious }: { month: Month; day: stri
 }
 
 function DayStrip({ month, day, meals }: { month: Month; day: string; meals: Meal[] }) {
-  const today = todayISO()
+  const today = useToday()
   const selected = useRef<HTMLAnchorElement>(null)
   const waiting = new Set(meals.filter((m) => m.status === 'pending').map((m) => m.recordDate))
 
@@ -151,7 +165,7 @@ function DayStrip({ month, day, meals }: { month: Month; day: string; meals: Mea
             to="/meals"
             search={{ day: d }}
             replace
-            aria-label={`${formatRelativeDay(d)}${waiting.has(d) ? ', has meals waiting' : ''}`}
+            aria-label={`${formatRelativeDay(d, today)}${waiting.has(d) ? ', has meals waiting' : ''}`}
             aria-current={isSelected ? 'date' : undefined}
             className={cn(
               'relative flex h-16 w-12 shrink-0 flex-col items-center justify-center rounded-xl border bg-card',
@@ -171,9 +185,10 @@ function DayStrip({ month, day, meals }: { month: Month; day: string; meals: Mea
 /** The whole month at a glance. Tap a day to change it. */
 function MonthTable({ month, meals, people }: { month: Month; meals: Meal[]; people: Member[] }) {
   const user = useUser()
-  const today = todayISO()
+  const today = useToday()
   const byKey = new Map(meals.map((m) => [`${m.memberId}:${m.recordDate}`, m]))
-  const approvedTotal = (rows: Meal[]) => rows.filter((m) => m.status === 'approved').reduce((sum, m) => sum + mealTotal(m), 0)
+  const mealTypes = useMealTypes(month)
+  const approvedTotal = (rows: Meal[]) => rows.filter((m) => m.status === 'approved').reduce((sum, m) => sum + mealTotal(m.counts, mealTypes), 0)
   const stickyCell = 'sticky left-0 z-10 bg-card text-left'
 
   return (
@@ -204,7 +219,7 @@ function MonthTable({ month, meals, people }: { month: Month; meals: Meal[]; peo
                   const meal = byKey.get(`${m.id}:${d}`)
                   return (
                     <td key={m.id} className={cn('border-b px-2', meal?.status === 'pending' && 'bg-warning/15 text-warning', meal?.status === 'rejected' && 'text-muted-foreground line-through', !meal && 'text-muted-foreground')}>
-                      {meal ? formatNumber(mealTotal(meal)) : '–'}
+                      {meal ? formatNumber(mealTotal(meal.counts, mealTypes)) : '–'}
                     </td>
                   )
                 })}

@@ -8,6 +8,9 @@ import { loadUser, seedUser, useUser } from '@/lib/session'
 import { ThemeProvider } from '@/providers/theme-provider'
 import appCss from '@/index.css?url'
 
+// Reachable only while signed out, and shown without the app around them.
+const PUBLIC_PATHS = ['/login', '/start']
+
 type RootSearch = { month?: number }
 
 export const Route = createRootRoute({
@@ -27,9 +30,9 @@ export const Route = createRootRoute({
   }),
   beforeLoad: async ({ location }) => {
     const user = await loadUser()
-    const onLogin = location.pathname === '/login'
-    if (!user && !onLogin) throw redirect({ to: '/login', search: { redirect: location.pathname } })
-    if (user && onLogin) throw redirect({ to: '/' })
+    const isPublic = PUBLIC_PATHS.includes(location.pathname)
+    if (!user && !isPublic) throw redirect({ to: '/login', search: { redirect: location.pathname } })
+    if (user && isPublic) throw redirect({ to: '/' })
     return { user }
   },
   // Kept apart from the component so error pages still get a full HTML document.
@@ -60,7 +63,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
-        {pathname === '/login' ? (
+        {PUBLIC_PATHS.includes(pathname) ? (
           <Outlet />
         ) : (
           <AppShell>

@@ -27,7 +27,7 @@ export const isoDate = z
     return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v)
   }, 'Enter a valid date')
 
-export const mealCount = z.number().int('Meal count must be 0 to 3').min(0, 'Meal count must be 0 to 3').max(3, 'Meal count must be 0 to 3')
+export const personName = z.string().trim().min(2, 'Name must be 2-100 characters').max(100, 'Name must be 2-100 characters')
 
 export const username = z.string().trim().min(3, 'Username must be at least 3 characters').max(50, 'Username must be 50 characters or fewer')
 export const password = z.string().min(6, 'Password must be at least 6 characters').max(200, 'Password is too long')

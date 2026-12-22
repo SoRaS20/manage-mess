@@ -1,3 +1,5 @@
+import type { BillSplit } from '../lib/mess-settings'
+
 /**
  * The month's money math. It has no database code, so it can be tested directly.
  *
@@ -49,22 +51,26 @@ const sharesExpenses = (m: MemberActivity) => m.active || m.meals > 0
 const belongsToMonth = (m: MemberActivity) =>
   m.active || [m.meals, m.rent, m.previousBalance, m.bazarContribution, m.expenseContribution, m.deposit].some((n) => n !== 0)
 
-export function calculateMonth(activity: MemberActivity[], expenses: { regular: number; billable: number }) {
+const EQUAL_SPLIT: BillSplit = { regular: 'equal', billable: 'equal' }
+
+export function calculateMonth(activity: MemberActivity[], expenses: { regular: number; billable: number }, billSplit = EQUAL_SPLIT) {
   const totalMeals = sumOf(activity, 'meals')
   const totalBazar = sumOf(activity, 'bazarContribution')
   const costPerMeal = totalMeals > 0 ? totalBazar / totalMeals : 0
 
   // Everyone who is charged a share is counted here, so the shares add up to the expenses.
   const sharingCount = activity.filter(sharesExpenses).length
-  const shareOf = (total: number) => (sharingCount > 0 ? round2(total / sharingCount) : 0)
-  const regularSharePerMember = shareOf(expenses.regular)
-  const billableSharePerMember = shareOf(expenses.billable)
+  // With no meals to go by, everyone pays the same.
+  const split: BillSplit = totalMeals > 0 ? billSplit : EQUAL_SPLIT
+  const shareOf = (kind: keyof BillSplit, m: MemberActivity) => {
+    if (split[kind] === 'meals') return round2((expenses[kind] * m.meals) / totalMeals)
+    return sharesExpenses(m) ? round2(expenses[kind] / sharingCount) : 0
+  }
 
   const members = activity.filter(belongsToMonth).map((m) => {
-    const shares = sharesExpenses(m)
     const mealCost = round2(m.meals * costPerMeal)
-    const regularShare = shares ? regularSharePerMember : 0
-    const billableShare = shares ? billableSharePerMember : 0
+    const regularShare = shareOf('regular', m)
+    const billableShare = shareOf('billable', m)
     const expenseShare = round2(regularShare + billableShare)
     const totalCharges = round2(mealCost + expenseShare + m.rent + m.previousBalance)
     const totalPaid = round2(m.bazarContribution + m.expenseContribution + m.deposit)
@@ -98,9 +104,7 @@ export function calculateMonth(activity: MemberActivity[], expenses: { regular: 
       totalBillableExpenses: round2(expenses.billable),
       totalDeposits: totals.deposit,
       totalPreviousBalances: totals.previousBalance,
-      regularSharePerMember,
-      billableSharePerMember,
-      expenseSharePerMember: round2(regularSharePerMember + billableSharePerMember),
+      billSplit: split,
     },
     members,
     totals,

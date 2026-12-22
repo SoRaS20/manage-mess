@@ -1,30 +1,46 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, and, asc, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { meals, members } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
-import { mealTotal } from '../lib/meals'
+import { addDays, daysOf, todayIn } from '../lib/dates'
+import { activeOnly, usualMeals, type MealCounts } from '../lib/meals'
 import { reviewEntry, reviewFields } from './entries'
 import { requireUser } from './middleware'
 import type { SessionUser } from './session'
-import { assertCanManageMonth, assertMonthOpen, canManage, eachDayOfMonth, isPastDateStr } from './utils'
-import { id, idInput, input, isoDate, mealCount, monthInput } from './validation'
+import { assertCanManageMonth, assertMonthOpen, assertOwnMembers, canManage, findMonth } from './utils'
+import { id, idInput, input, isoDate, monthInput } from './validation'
 
-const counts = { breakfastCount: mealCount, lunchCount: mealCount, dinnerCount: mealCount }
-
-/** Managers can change any meal. Members can change only their own, from today on, and it then waits for approval. */
+/** Managers can change any meal. Members can change only their own, as early as the mess asks, and it may then need approval. */
 function mealStatusFor(user: SessionUser, month: { managerId: number | null }, meal: { memberId: number; recordDate: string }) {
   if (canManage(user, month)) return 'approved'
   if (user.memberId === null || user.memberId !== meal.memberId) throw new Error(FORBIDDEN)
-  if (isPastDateStr(meal.recordDate)) throw new Error('Cannot change meals for past dates.')
-  return 'pending'
+
+  const { mealNoticeDays, timeZone, approveMeals } = user.mess.settings
+  if (meal.recordDate < addDays(todayIn(timeZone), mealNoticeDays)) {
+    throw new Error(
+      mealNoticeDays === 0 ? 'Cannot change meals for past dates.' : `Meals have to be changed at least ${mealNoticeDays} ${mealNoticeDays === 1 ? 'day' : 'days'} ahead.`,
+    )
+  }
+  return approveMeals ? 'pending' : 'approved'
+}
+
+/** Checks the counts against the mess's own meal types, and fills in 0 for any left out. */
+function checkCounts(user: SessionUser, counts: MealCounts): MealCounts {
+  const { mealTypes, maxPerMeal } = user.mess.settings
+  for (const [key, count] of Object.entries(counts)) {
+    if (!mealTypes.some((type) => type.key === key)) throw new Error("This mess doesn't have that meal.")
+    if (count > maxPerMeal) throw new Error(`One person can have ${maxPerMeal} of each meal at most.`)
+  }
+  return { ...Object.fromEntries(activeOnly(mealTypes).map((type) => [type.key, 0])), ...counts }
 }
 
 export const getMealsByMonth = createServerFn({ method: 'GET' as const })
   .middleware([requireUser])
   .validator(monthInput)
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await findMonth(context.user, data.monthId)
     const rows = await db.query.meals.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
       orderBy: [asc(meals.recordDate)],
@@ -36,10 +52,7 @@ export const getMealsByMonth = createServerFn({ method: 'GET' as const })
       memberName: r.member.name,
       monthId: r.monthId,
       recordDate: r.recordDate,
-      breakfastCount: r.breakfastCount,
-      lunchCount: r.lunchCount,
-      dinnerCount: r.dinnerCount,
-      dailyCount: mealTotal(r),
+      counts: r.counts,
       status: r.status as 'pending' | 'approved' | 'rejected',
       approvedBy: r.approvedBy,
       approvedAt: r.approvedAt?.toISOString() ?? null,
@@ -50,7 +63,7 @@ export const getMealsByMonth = createServerFn({ method: 'GET' as const })
     }))
   })
 
-type MealInput = { memberId: number; monthId: number; recordDate: string; breakfastCount: number; lunchCount: number; dinnerCount: number }
+type MealInput = { memberId: number; monthId: number; recordDate: string; counts: MealCounts }
 
 /** A member has one meal row per date. Deleted rows are reused, because they can still block an insert. */
 async function upsertMeal(user: SessionUser, status: 'approved' | 'pending', meal: MealInput) {
@@ -69,17 +82,18 @@ async function upsertMeal(user: SessionUser, status: 'approved' | 'pending', mea
 
 /** Without this, an entry could be pulled out of a closed month by naming an open one. */
 function assertDateInMonth(month: { year: number; monthNo: number }, date: string) {
-  if (!eachDayOfMonth(month.year, month.monthNo).includes(date)) throw new Error('That date is not in this month.')
+  if (!daysOf(month).includes(date)) throw new Error('That date is not in this month.')
 }
 
 /** Sets a member's meals for one day, whether or not they had any. */
 export const setMeal = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
-  .validator(input(z.object({ memberId: id, monthId: id, recordDate: isoDate, ...counts })))
+  .validator(input(z.object({ memberId: id, monthId: id, recordDate: isoDate, counts: z.record(z.string(), z.number().int('Use whole numbers for meals').min(0, "Meals can't be negative")) })))
   .handler(async ({ data, context }) => {
-    const month = await assertMonthOpen(data.monthId)
+    const month = await assertMonthOpen(context.user, data.monthId)
+    await assertOwnMembers(context.user, [data.memberId])
     assertDateInMonth(month, data.recordDate)
-    return upsertMeal(context.user, mealStatusFor(context.user, month, data), data)
+    return upsertMeal(context.user, mealStatusFor(context.user, month, data), { ...data, counts: checkCounts(context.user, data.counts) })
   })
 
 export const approveMeal = createServerFn({ method: 'POST' as const })
@@ -106,7 +120,7 @@ export const approvePendingMeals = createServerFn({ method: 'POST' as const })
     return { count: approved.length }
   })
 
-/** Adds meals for active members who have none on the day: lunch and dinner, or a copy of the day before. */
+/** Adds meals for active members who have none on the day: the mess's usual ones, or a copy of another day. */
 export const fillDayMeals = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
   .validator(input(z.object({ monthId: id, recordDate: isoDate, copyFrom: isoDate.optional() })))
@@ -114,26 +128,26 @@ export const fillDayMeals = createServerFn({ method: 'POST' as const })
     const month = await assertCanManageMonth(context.user, data.monthId)
     assertDateInMonth(month, data.recordDate)
 
-    const mealsOn = (date: string) => db.select().from(meals).where(and(eq(meals.recordDate, date), isNull(meals.deletedAt)))
-    const [active, existing, source] = await Promise.all([
-      db.select({ id: members.id }).from(members).where(and(eq(members.active, true), eq(members.banned, false), isNull(members.deletedAt))),
-      mealsOn(data.recordDate),
-      data.copyFrom ? mealsOn(data.copyFrom) : [],
-    ])
+    const active = await db
+      .select({ id: members.id })
+      .from(members)
+      .where(and(eq(members.messId, context.user.mess.id), eq(members.active, true), eq(members.banned, false), isNull(members.deletedAt)))
+    const activeIds = active.map((m) => m.id)
+    const mealsOn = (date: string) => db.select().from(meals).where(and(inArray(meals.memberId, activeIds), eq(meals.recordDate, date), isNull(meals.deletedAt)))
+    const [existing, source] = await Promise.all([mealsOn(data.recordDate), data.copyFrom ? mealsOn(data.copyFrom) : []])
 
     const alreadySet = new Set(existing.map((m) => m.memberId))
-    const sourceByMember = new Map(source.map((m) => [m.memberId, m]))
+    const sourceByMember = new Map(source.map((m) => [m.memberId, m.counts]))
+    const usual = usualMeals(context.user.mess.settings)
     let count = 0
-    for (const { id: memberId } of active) {
-      const from = data.copyFrom ? sourceByMember.get(memberId) : { breakfastCount: 0, lunchCount: 1, dinnerCount: 1 }
-      if (alreadySet.has(memberId) || !from) continue
+    for (const memberId of activeIds) {
+      const counts = data.copyFrom ? sourceByMember.get(memberId) : usual
+      if (alreadySet.has(memberId) || !counts) continue
       await upsertMeal(context.user, 'approved', {
         memberId,
         monthId: data.monthId,
         recordDate: data.recordDate,
-        breakfastCount: from.breakfastCount,
-        lunchCount: from.lunchCount,
-        dinnerCount: from.dinnerCount,
+        counts,
       })
       count++
     }

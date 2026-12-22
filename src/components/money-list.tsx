@@ -5,7 +5,7 @@ import { useEntrySheet } from '@/components/entry-sheet'
 import { StatusBadge } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { ENTRY_TYPES, categoryLabel } from '@/lib/entries'
-import { formatTaka } from '@/lib/format'
+import { useMess, useMoney } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { cn } from '@/lib/utils'
 
@@ -28,11 +28,13 @@ export function ReviewButtons({ monthId, type, id, label }: { monthId: number; t
 export function MoneyRow({ entry }: { entry: LedgerEntry }) {
   const { month, canManage } = useSelectedMonth()
   const { openEntry } = useEntrySheet()
+  const money = useMoney()
+  const { billCategories } = useMess().settings
   const info = ENTRY_TYPES[entry.type]
   const canEdit = canManage && !!month && !month.closed
   const canReview = canEdit && entry.status === 'pending'
 
-  const title = entry.description || categoryLabel(entry.category) || info.label
+  const title = entry.description || categoryLabel(billCategories, entry.category) || info.label
   const who = entry.memberName ?? 'Mess fund'
   const subtitle = [title === info.label ? null : info.label, who].filter(Boolean).join(' · ')
 
@@ -49,7 +51,7 @@ export function MoneyRow({ entry }: { entry: LedgerEntry }) {
           {canReview ? null : <StatusBadge status={entry.status} />}
         </span>
       </span>
-      <span className={cn('font-semibold tabular-nums', entry.status === 'rejected' && 'text-muted-foreground line-through')}>{formatTaka(entry.amount)}</span>
+      <span className={cn('font-semibold tabular-nums', entry.status === 'rejected' && 'text-muted-foreground line-through')}>{money(entry.amount)}</span>
     </>
   )
   const rowClass = 'flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left'
@@ -65,7 +67,7 @@ export function MoneyRow({ entry }: { entry: LedgerEntry }) {
       )}
       {canReview && (entry.type === 'bazar' || entry.type === 'expense') ? (
         <div className="pr-4">
-          <ReviewButtons monthId={month.id} type={entry.type} id={entry.id} label={`${title}, ${formatTaka(entry.amount)}`} />
+          <ReviewButtons monthId={month.id} type={entry.type} id={entry.id} label={`${title}, ${money(entry.amount)}`} />
         </div>
       ) : null}
     </li>

@@ -5,7 +5,8 @@ import { getSession } from './session'
 
 /**
  * Every server function is a public endpoint, so each one needs `requireUser` or
- * `requireAdmin`. The only exceptions are sign-in, sign-out and reading the current user.
+ * `requireAdmin`. The only exceptions are sign-in,
+ * sign-out, reading the current user and starting a new mess.
  */
 export const requireUser = createMiddleware({ type: 'function' }).server(async ({ next }) => {
   const session = await getSession()

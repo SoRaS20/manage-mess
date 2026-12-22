@@ -3,9 +3,9 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { bazar } from '../db/schema'
-import { assertCanManageEntry, reviewEntry, softDeleteEntry } from './entries'
+import { assertCanManageEntry, newEntryStatus, reviewEntry, softDeleteEntry } from './entries'
 import { requireUser } from './middleware'
-import { assertMonthOpen, canManage } from './utils'
+import { assertMonthOpen, assertOwnMembers } from './utils'
 import { amount, description, id, idInput, input, isoDate } from './validation'
 
 const bazarFields = z.object({ memberId: id, amount, description, bazarDate: isoDate })
@@ -14,7 +14,8 @@ export const createBazar = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
   .validator(input(bazarFields.extend({ monthId: id })))
   .handler(async ({ data, context }) => {
-    const month = await assertMonthOpen(data.monthId)
+    const month = await assertMonthOpen(context.user, data.monthId)
+    await assertOwnMembers(context.user, [data.memberId])
     const [created] = await db
       .insert(bazar)
       .values({
@@ -23,8 +24,7 @@ export const createBazar = createServerFn({ method: 'POST' as const })
         amount: String(data.amount),
         description: data.description || null,
         bazarDate: data.bazarDate,
-        // Entries from ordinary members wait for the manager.
-        status: canManage(context.user, month) ? 'approved' : 'pending',
+        status: newEntryStatus(context.user, month, context.user.mess.settings.membersAddBazar),
         createdBy: context.user.id,
       })
       .returning()
@@ -37,6 +37,7 @@ export const updateBazar = createServerFn({ method: 'POST' as const })
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
     await assertCanManageEntry(context.user, bazar, id)
+    if (fields.memberId !== undefined) await assertOwnMembers(context.user, [fields.memberId])
 
     const updateData: Record<string, unknown> = {}
     if (fields.memberId !== undefined) updateData.memberId = fields.memberId

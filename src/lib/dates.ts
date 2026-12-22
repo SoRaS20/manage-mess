@@ -1,4 +1,4 @@
-// Dates are "YYYY-MM-DD" strings in the user's own time zone, as the database stores them.
+// Dates are "YYYY-MM-DD" strings, as the database stores them. "Today" always means today in the mess's time zone.
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -9,7 +9,8 @@ export function parseISO(iso: string): Date {
   return new Date(y, m - 1, d)
 }
 
-export const todayISO = () => toISO(new Date())
+/** In components, use `useToday`. */
+export const todayIn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 export function addDays(iso: string, days: number): string {
   const d = parseISO(iso)
@@ -30,8 +31,7 @@ export function formatFullDate(timestamp: string): string {
 }
 
 /** "Today", "Yesterday", "Tomorrow", or the day itself. */
-export function formatRelativeDay(iso: string): string {
-  const today = todayISO()
+export function formatRelativeDay(iso: string, today: string): string {
   if (iso === today) return 'Today'
   if (iso === addDays(today, -1)) return 'Yesterday'
   if (iso === addDays(today, 1)) return 'Tomorrow'
@@ -40,15 +40,20 @@ export function formatRelativeDay(iso: string): string {
 
 type YearMonth = { year: number; monthNo: number }
 
+/** The month a day falls in. */
+export function monthOf(iso: string): YearMonth {
+  const [year, monthNo] = iso.split('-').map(Number)
+  return { year, monthNo }
+}
+
 export function daysOf({ year, monthNo }: YearMonth): string[] {
   const count = new Date(year, monthNo, 0).getDate()
   return Array.from({ length: count }, (_, i) => `${year}-${pad(monthNo)}-${pad(i + 1)}`)
 }
 
 /** Today if it falls in the month, otherwise the month's nearest day. */
-export function nearestDay(month: YearMonth): string {
+export function nearestDay(month: YearMonth, today: string): string {
   const days = daysOf(month)
-  const today = todayISO()
   if (today < days[0]) return days[0]
   return today > days[days.length - 1] ? days[days.length - 1] : today
 }

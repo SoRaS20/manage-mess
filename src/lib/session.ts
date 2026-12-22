@@ -28,6 +28,9 @@ export function seedUser(user: SessionUser | null) {
   if (queryClient.getQueryData(sessionKey) === undefined) queryClient.setQueryData(sessionKey, user)
 }
 
+/** After changing something the user carries with them, such as the mess's settings. */
+export const forgetUser = () => queryClient.invalidateQueries({ queryKey: sessionKey, refetchType: 'none' })
+
 export function useUser(): SessionUser | null {
   return useRouteContext({ from: '__root__', select: (context) => context.user })
 }

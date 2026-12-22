@@ -1,12 +1,33 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '../db'
-import { months } from '../db/schema'
+import { members, months } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
 import type { SessionUser } from './session'
 
-export async function assertMonthOpen(monthId: number) {
-  const [month] = await db.select().from(months).where(and(eq(months.id, monthId), isNull(months.deletedAt))).limit(1)
+/**
+ * Keeps messes apart. Meals and money belong to a month, so anything that reads or changes
+ * them has to find the month here first. Another mess's month looks like it doesn't exist.
+ */
+export async function findMonth(user: SessionUser, monthId: number) {
+  const [month] = await db
+    .select()
+    .from(months)
+    .where(and(eq(months.id, monthId), eq(months.messId, user.mess.id), isNull(months.deletedAt)))
+    .limit(1)
   if (!month) throw new Error('Month not found')
+  return month
+}
+
+/** The same check for members named in a request. */
+export async function assertOwnMembers(user: SessionUser, memberIds: number[]) {
+  const ids = [...new Set(memberIds)]
+  if (ids.length === 0) return
+  const found = await db.$count(members, and(inArray(members.id, ids), eq(members.messId, user.mess.id), isNull(members.deletedAt)))
+  if (found !== ids.length) throw new Error('Member not found')
+}
+
+export async function assertMonthOpen(user: SessionUser, monthId: number) {
+  const month = await findMonth(user, monthId)
   if (month.closed) throw new Error('Cannot modify records for a closed month.')
   return month
 }
@@ -17,37 +38,7 @@ export function canManage(user: SessionUser, month: { managerId: number | null }
 }
 
 export async function assertCanManageMonth(user: SessionUser, monthId: number) {
-  const month = await assertMonthOpen(monthId)
+  const month = await assertMonthOpen(user, monthId)
   if (!canManage(user, month)) throw new Error(FORBIDDEN)
   return month
-}
-
-export async function getMonthById(monthId: number) {
-  const [row] = await db.select().from(months).where(eq(months.id, monthId)).limit(1)
-  return row
-}
-
-export function eachDayOfMonth(year: number, monthNo: number): string[] {
-  const days: string[] = []
-  const cursor = new Date(year, monthNo - 1, 1)
-  const end = new Date(year, monthNo, 1)
-  while (cursor < end) {
-    const y = cursor.getFullYear()
-    const m = String(cursor.getMonth() + 1).padStart(2, '0')
-    const d = String(cursor.getDate()).padStart(2, '0')
-    days.push(`${y}-${m}-${d}`)
-    cursor.setDate(cursor.getDate() + 1)
-  }
-  return days
-}
-
-export const SLOTS = ['breakfast', 'lunch', 'dinner'] as const
-
-export function isPastDateStr(dateStr: string): boolean {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  date.setHours(0, 0, 0, 0)
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  return date < today
 }

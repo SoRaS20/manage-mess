@@ -5,7 +5,7 @@ import { db } from '../db'
 import { deposits } from '../db/schema'
 import { assertCanManageEntry, softDeleteEntry } from './entries'
 import { requireUser } from './middleware'
-import { assertCanManageMonth } from './utils'
+import { assertCanManageMonth, assertOwnMembers } from './utils'
 import { amount, description, id, idInput, input, isoDate } from './validation'
 
 const depositFields = z.object({ memberId: id, amount, description, depositDate: isoDate })
@@ -15,6 +15,7 @@ export const createDeposit = createServerFn({ method: 'POST' as const })
   .validator(input(depositFields.extend({ monthId: id })))
   .handler(async ({ data, context }) => {
     await assertCanManageMonth(context.user, data.monthId)
+    await assertOwnMembers(context.user, [data.memberId])
     const [created] = await db
       .insert(deposits)
       .values({
@@ -38,6 +39,7 @@ export const updateDeposit = createServerFn({ method: 'POST' as const })
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
     await assertCanManageEntry(context.user, deposits, id)
+    if (fields.memberId !== undefined) await assertOwnMembers(context.user, [fields.memberId])
 
     const updateData: Record<string, unknown> = {}
     if (fields.memberId !== undefined) updateData.memberId = fields.memberId

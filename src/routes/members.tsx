@@ -4,7 +4,7 @@ import { ChevronRight, Plus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useCreateMember, useMembers, useToggleMemberActive, useUpdateMember } from '@/api/hooks'
+import { useCreateMember, useMembers, useSetMemberAdmin, useToggleMemberActive, useUpdateMember } from '@/api/hooks'
 import type { Member } from '@/api/types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DialogForm, Field } from '@/components/form'
@@ -13,7 +13,7 @@ import { QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { todayISO } from '@/lib/dates'
+import { useToday } from '@/lib/mess'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -79,7 +79,7 @@ function MemberList({ members, onSelect }: { members: Member[]; onSelect?: (memb
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{m.name}</span>
               <span className="block truncate text-sm text-muted-foreground">
-                {[m.banned ? 'Banned' : m.active ? null : 'Paused', m.phone, m.user ? `Signs in as ${m.user.username}` : 'No login'].filter(Boolean).join(' · ')}
+                {[m.banned ? 'Banned' : m.active ? null : 'Paused', m.phone, m.user?.role === 'ADMIN' ? 'Admin' : null, m.user ? `Signs in as ${m.user.username}` : 'No login'].filter(Boolean).join(' · ')}
               </span>
             </span>
           </>
@@ -116,12 +116,13 @@ const memberSchema = z
 function MemberForm({ member, onDone }: { member: Member | null; onDone: () => void }) {
   const create = useCreateMember()
   const update = useUpdateMember()
+  const today = useToday()
   const form = useForm<z.infer<typeof memberSchema>>({
     resolver: zodResolver(memberSchema),
     defaultValues: {
       name: member?.name ?? '',
       phone: member?.phone ?? '',
-      joinDate: member?.joinDate ?? todayISO(),
+      joinDate: member?.joinDate ?? today,
       createAppUser: false,
       username: '',
       password: '',
@@ -177,8 +178,10 @@ function MemberForm({ member, onDone }: { member: Member | null; onDone: () => v
 function MemberStatus({ member }: { member: Member }) {
   const toggleActive = useToggleMemberActive()
   const update = useUpdateMember()
+  const setAdmin = useSetMemberAdmin()
   const [confirmBan, setConfirmBan] = useState(false)
-  const busy = toggleActive.isPending || update.isPending
+  const isMe = useUser()?.memberId === member.id
+  const busy = toggleActive.isPending || update.isPending || setAdmin.isPending
 
   return (
     <div className="space-y-3 border-t pt-5">
@@ -198,10 +201,17 @@ function MemberStatus({ member }: { member: Member }) {
             <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => toggleActive.mutate(member.id)}>
               {member.active ? 'Pause' : 'Make active'}
             </Button>
-            <Button type="button" variant="destructive" className="flex-1" disabled={busy} onClick={() => setConfirmBan(true)}>
-              Ban
-            </Button>
+            {isMe ? null : (
+              <Button type="button" variant="destructive" className="flex-1" disabled={busy} onClick={() => setConfirmBan(true)}>
+                Ban
+              </Button>
+            )}
           </div>
+          {member.user && !isMe ? (
+            <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => setAdmin.mutate({ id: member.id, admin: member.user?.role !== 'ADMIN' })}>
+              {member.user.role === 'ADMIN' ? 'Remove as admin' : 'Make admin (can change all settings)'}
+            </Button>
+          ) : null}
         </>
       )}
       <ConfirmDialog

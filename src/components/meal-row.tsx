@@ -3,16 +3,17 @@ import { Minus, Plus } from 'lucide-react'
 import { useSetMeal } from '@/api/hooks'
 import type { Meal, Member, Month } from '@/api/types'
 import { StatusBadge } from '@/components/page'
-import { todayISO } from '@/lib/dates'
+import { addDays } from '@/lib/dates'
 import { formatNumber } from '@/lib/format'
-import { MAX_MEAL_COUNT, MEAL_SLOTS, NO_MEALS, mealTotal } from '@/lib/meals'
+import { mealTotal } from '@/lib/meals'
+import { useMealTypes, useMess, useToday } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 const stepClass = 'flex size-9 items-center justify-center rounded-lg border bg-card text-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-30'
 
-/** One person's breakfast, lunch and dinner for one day. Each tap saves. */
+/** One person's meals for one day. Each tap saves. */
 export function MealRow({
   month,
   day,
@@ -31,11 +32,16 @@ export function MealRow({
 }) {
   const user = useUser()
   const { canManage } = useSelectedMonth()
-  const setMeal = useSetMeal(month.id, canManage ? 'approved' : 'pending')
+  const { settings } = useMess()
+  const today = useToday()
+  const mealTypes = useMealTypes(month)
+  const setMeal = useSetMeal(month.id, canManage || !settings.approveMeals ? 'approved' : 'pending')
 
   const isMine = member.id === user?.memberId
-  const canEdit = !month.closed && (canManage || (isMine && day >= todayISO()))
-  const counts = meal ?? NO_MEALS
+  const canEdit = !month.closed && (canManage || (isMine && day >= addDays(today, settings.mealNoticeDays)))
+  const counts = meal?.counts ?? {}
+  // A meal type that was removed still shows for anyone who had it.
+  const shownTypes = mealTypes.filter((type) => !type.archived || counts[type.key] > 0)
 
   return (
     <li className="border-b px-4 py-3 last:border-0 md:flex md:items-center md:gap-6">
@@ -45,20 +51,20 @@ export function MealRow({
             <span className="truncate font-medium">{title}</span>
             <StatusBadge status={meal?.status} />
           </div>
-          <p className="text-sm text-muted-foreground">{meal ? `${formatNumber(mealTotal(counts))} meals` : 'Nothing entered'}</p>
+          <p className="text-sm text-muted-foreground">{meal ? `${formatNumber(mealTotal(counts, mealTypes))} meals` : 'Nothing entered'}</p>
         </div>
         {children}
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-3 md:mt-0 md:w-96">
-        {MEAL_SLOTS.map(({ field, label }) => {
-          const count = counts[field]
-          const change = (next: number) => setMeal.mutate({ member, recordDate: day, counts: { ...pickCounts(counts), [field]: next } })
+      <div className="mt-2 grid gap-3 md:mt-0 md:w-96 md:justify-end" style={{ gridTemplateColumns: `repeat(${Math.min(shownTypes.length, 3)}, minmax(0, 8rem))` }}>
+        {shownTypes.map(({ key, name }) => {
+          const count = counts[key] ?? 0
+          const change = (next: number) => setMeal.mutate({ member, recordDate: day, counts: { ...counts, [key]: next } })
           return (
-            <div key={field} role="group" aria-label={`${label} for ${member.name}`} className="text-center">
-              <p className="mb-1 text-xs text-muted-foreground">{label}</p>
+            <div key={key} role="group" aria-label={`${name} for ${member.name}`} className="text-center">
+              <p className="mb-1 truncate text-xs text-muted-foreground">{name}</p>
               <div className={cn('flex items-center', canEdit ? 'justify-between' : 'justify-center')}>
                 {canEdit ? (
-                  <button type="button" className={stepClass} aria-label={`Less ${label.toLowerCase()}`} disabled={count <= 0} onClick={() => change(count - 1)}>
+                  <button type="button" className={stepClass} aria-label={`Less ${name.toLowerCase()}`} disabled={count <= 0} onClick={() => change(count - 1)}>
                     <Minus className="size-4" />
                   </button>
                 ) : null}
@@ -66,7 +72,7 @@ export function MealRow({
                   {count}
                 </span>
                 {canEdit ? (
-                  <button type="button" className={stepClass} aria-label={`More ${label.toLowerCase()}`} disabled={count >= MAX_MEAL_COUNT} onClick={() => change(count + 1)}>
+                  <button type="button" className={stepClass} aria-label={`More ${name.toLowerCase()}`} disabled={count >= settings.maxPerMeal} onClick={() => change(count + 1)}>
                     <Plus className="size-4" />
                   </button>
                 ) : null}
@@ -78,5 +84,3 @@ export function MealRow({
     </li>
   )
 }
-
-const pickCounts = ({ breakfastCount, lunchCount, dinnerCount }: typeof NO_MEALS) => ({ breakfastCount, lunchCount, dinnerCount })

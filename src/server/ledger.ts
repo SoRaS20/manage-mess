@@ -2,12 +2,14 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, isNull } from 'drizzle-orm'
 import { db } from '../db'
 import { requireUser } from './middleware'
+import { findMonth } from './utils'
 import { monthInput } from './validation'
 
 export const getLedgerByMonth = createServerFn({ method: 'GET' as const })
   .middleware([requireUser])
   .validator(monthInput)
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await findMonth(context.user, data.monthId)
     const bazarRows = await db.query.bazar.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
       with: { member: { columns: { name: true } } },

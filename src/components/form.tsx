@@ -43,6 +43,15 @@ function FieldError({ error }: { error?: string }) {
   ) : null
 }
 
+/** A problem with the form as a whole, shown beside its main button. */
+export function FormError({ message }: { message?: string }) {
+  return message ? (
+    <p role="alert" className="mb-3 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+      {message}
+    </p>
+  ) : null
+}
+
 /** Labels a single input. */
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (

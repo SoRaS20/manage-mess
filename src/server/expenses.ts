@@ -3,25 +3,33 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { expenses } from '../db/schema'
-import { assertCanManageEntry, reviewEntry, softDeleteEntry } from './entries'
+import { assertCanManageEntry, newEntryStatus, reviewEntry, softDeleteEntry } from './entries'
 import { requireUser } from './middleware'
-import { assertMonthOpen, canManage } from './utils'
+import type { SessionUser } from './session'
+import { assertMonthOpen, assertOwnMembers } from './utils'
 import { amount, description, id, idInput, input, isoDate } from './validation'
 
 const expenseFields = z.object({
   amount,
   description,
-  category: z.enum(['gas', 'electricity', 'water', 'internet', 'other'], { message: 'Choose a category' }),
+  category: z.string().max(20, 'Choose a category'),
   expenseType: z.enum(['regular', 'billable'], { message: 'Choose an expense type' }),
   expenseDate: isoDate,
   paidById: id.nullable(),
 })
 
+/** Categories and payers both come from the mess, so they can only be checked once the user is known. */
+async function assertOwnDetails(user: SessionUser, { category, paidById }: { category?: string; paidById?: number | null }) {
+  if (category !== undefined && !user.mess.settings.billCategories.some((c) => c.key === category)) throw new Error('Choose a category')
+  if (paidById) await assertOwnMembers(user, [paidById])
+}
+
 export const createExpense = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
   .validator(input(expenseFields.extend({ monthId: id })))
   .handler(async ({ data, context }) => {
-    const month = await assertMonthOpen(data.monthId)
+    const month = await assertMonthOpen(context.user, data.monthId)
+    await assertOwnDetails(context.user, data)
     const [created] = await db
       .insert(expenses)
       .values({
@@ -32,8 +40,7 @@ export const createExpense = createServerFn({ method: 'POST' as const })
         expenseType: data.expenseType,
         expenseDate: data.expenseDate,
         paidById: data.paidById,
-        // Entries from ordinary members wait for the manager.
-        status: canManage(context.user, month) ? 'approved' : 'pending',
+        status: newEntryStatus(context.user, month, context.user.mess.settings.membersAddBills),
         createdBy: context.user.id,
         // Production `expense.version` is BIGINT NOT NULL with no DB default,
         // so every insert must supply it explicitly (no DB change).
@@ -49,6 +56,7 @@ export const updateExpense = createServerFn({ method: 'POST' as const })
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
     await assertCanManageEntry(context.user, expenses, id)
+    await assertOwnDetails(context.user, fields)
 
     const updateData: Record<string, unknown> = {}
     if (fields.amount !== undefined) updateData.amount = String(fields.amount)

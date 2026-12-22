@@ -6,4 +6,4 @@ import { monthInput } from './validation'
 export const getMonthlyReport = createServerFn({ method: 'GET' as const })
   .middleware([requireUser])
   .validator(monthInput)
-  .handler(({ data }) => loadMonthBalances(data.monthId))
+  .handler(({ data, context }) => loadMonthBalances(context.user, data.monthId))

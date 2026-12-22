@@ -1,6 +1,7 @@
 import { loadEnv } from 'vite'
 import pg from 'pg'
 import bcrypt from 'bcryptjs'
+import { MESS_TYPES } from '../src/lib/mess-settings.ts'
 
 const env = loadEnv(process.env.NODE_ENV ?? 'development', process.cwd(), '')
 const { DATABASE_URL } = env
@@ -20,6 +21,13 @@ async function seed() {
     // existing rows (passwords, members, months remain untouched).
     console.log('[seed] Running idempotent seed (no data will be deleted)...')
     console.log('[seed] Schema is managed by drizzle-kit push — run that first if needed.')
+
+    // ── 0. Use the first mess, or create one ──────────
+    let mess = await pool.query(`SELECT id FROM mess ORDER BY id LIMIT 1`)
+    if (mess.rows.length === 0) {
+      mess = await pool.query(`INSERT INTO mess (name, type, settings) VALUES ('Demo mess', 'shared', $1) RETURNING id`, [MESS_TYPES.shared.settings])
+    }
+    const messId = mess.rows[0].id
 
     // ── 1. Create users (ON CONFLICT DO NOTHING) ──────
     const hash = await bcrypt.hash('pass123', 10)
@@ -41,11 +49,11 @@ async function seed() {
     for (const u of usersData) {
       // Try to insert, ignore if username already exists
       const res = await pool.query(
-        `INSERT INTO app_user (username, user_password, role, created_at, created_by)
-         VALUES ($1, $2, $3, NOW(), NULL)
+        `INSERT INTO app_user (username, user_password, role, mess_id, created_at, created_by)
+         VALUES ($1, $2, $3, $4, NOW(), NULL)
          ON CONFLICT (username) DO NOTHING
          RETURNING id`,
-        [u.username, u.password, u.role],
+        [u.username, u.password, u.role, messId],
       )
       if (res.rows.length > 0) {
         userIds[u.username] = res.rows[0].id
@@ -72,23 +80,23 @@ async function seed() {
     let membersCreated = 0
     let membersSkipped = 0
     for (const m of membersData) {
-      const existing = await pool.query(`SELECT id FROM member WHERE name = $1 LIMIT 1`, [m.name])
+      const existing = await pool.query(`SELECT id FROM member WHERE name = $1 AND mess_id = $2 LIMIT 1`, [m.name, messId])
       if (existing.rows.length > 0) {
         memberIds[m.name] = existing.rows[0].id
         membersSkipped++
         continue
       }
       // Also guard against duplicate phone where unique not enforced but we still avoid duplicates
-      const phoneExists = await pool.query(`SELECT id FROM member WHERE phone = $1 LIMIT 1`, [m.phone])
+      const phoneExists = await pool.query(`SELECT id FROM member WHERE phone = $1 AND mess_id = $2 LIMIT 1`, [m.phone, messId])
       if (phoneExists.rows.length > 0) {
         memberIds[m.name] = phoneExists.rows[0].id
         membersSkipped++
         continue
       }
       const res = await pool.query(
-        `INSERT INTO member (name, phone, join_date, active, banned, user_id, created_at, created_by)
-         VALUES ($1, $2, $3, true, false, $4, NOW(), NULL) RETURNING id`,
-        [m.name, m.phone, m.joinDate, m.userId],
+        `INSERT INTO member (name, phone, join_date, active, banned, user_id, mess_id, created_at, created_by)
+         VALUES ($1, $2, $3, true, false, $4, $5, NOW(), NULL) RETURNING id`,
+        [m.name, m.phone, m.joinDate, m.userId, messId],
       )
       memberIds[m.name] = res.rows[0].id
       membersCreated++
@@ -104,7 +112,7 @@ async function seed() {
 
     let monthId
     let monthCreated = false
-    const monthExisting = await pool.query(`SELECT id, manager_id FROM mess_month WHERE year = $1 AND month_no = $2 LIMIT 1`, [year, monthNo])
+    const monthExisting = await pool.query(`SELECT id, manager_id FROM mess_month WHERE year = $1 AND month_no = $2 AND mess_id = $3 AND deleted_at IS NULL LIMIT 1`, [year, monthNo, messId])
     if (monthExisting.rows.length > 0) {
       monthId = monthExisting.rows[0].id
       console.log(`[seed] Month ${year}-${String(monthNo).padStart(2, '0')} already exists (id=${monthId}), skipped`)
@@ -113,11 +121,11 @@ async function seed() {
         console.warn(`[seed] Manager "${managerName}" not found, creating month without manager`)
       }
       const monthRes = await pool.query(
-        `INSERT INTO mess_month (year, month_no, closed, manager_id, created_at, created_by)
-         VALUES ($1, $2, false, $3, NOW(), NULL)
-         ON CONFLICT (year, month_no) DO NOTHING
+        `INSERT INTO mess_month (year, month_no, closed, manager_id, mess_id, created_at, created_by)
+         VALUES ($1, $2, false, $3, $4, NOW(), NULL)
+         ON CONFLICT DO NOTHING
          RETURNING id`,
-        [year, monthNo, managerId ?? null],
+        [year, monthNo, managerId ?? null, messId],
       )
       if (monthRes.rows.length > 0) {
         monthId = monthRes.rows[0].id
@@ -125,7 +133,7 @@ async function seed() {
         console.log(`[seed] Created month ${year}-${String(monthNo).padStart(2, '0')} with manager "${managerName}" (id=${monthId})`)
       } else {
         // Race condition: another process created it
-        const retry = await pool.query(`SELECT id FROM mess_month WHERE year = $1 AND month_no = $2 LIMIT 1`, [year, monthNo])
+        const retry = await pool.query(`SELECT id FROM mess_month WHERE year = $1 AND month_no = $2 AND mess_id = $3 AND deleted_at IS NULL LIMIT 1`, [year, monthNo, messId])
         monthId = retry.rows[0].id
         console.log(`[seed] Month ${year}-${String(monthNo).padStart(2, '0')} already exists after conflict (id=${monthId})`)
       }

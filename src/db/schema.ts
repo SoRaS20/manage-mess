@@ -12,9 +12,9 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
+import type { MealCounts } from '../lib/meals'
+import type { MealType, MessSettings, MessType } from '../lib/mess-settings'
 import type { MonthBalances } from '../server/balance'
-
-type EntryStatus = 'pending' | 'approved' | 'rejected'
 
 const auditFields = {
   createdAt: timestamp('created_at').notNull().defaultNow(),
@@ -25,9 +25,22 @@ const auditFields = {
   deletedBy: integer('deleted_by'),
 }
 
+// ── Messes ─────────────────────────────────────────────
+/** Users, members and months belong to a mess directly. Meals and money belong to it through their month. */
+export const messes = pgTable('mess', {
+  id: serial('id').primaryKey(),
+  name: varchar('name', { length: 100 }).notNull(),
+  type: varchar('type', { length: 20 }).$type<MessType>().notNull(),
+  settings: jsonb('settings').$type<MessSettings>().notNull(),
+  ...auditFields,
+})
+
 // ── Users ──────────────────────────────────────────────
 export const users = pgTable('app_user', {
   id: serial('id').primaryKey(),
+  messId: integer('mess_id')
+    .notNull()
+    .references(() => messes.id),
   username: varchar('username', { length: 50 }).notNull().unique(),
   password: varchar('user_password', { length: 255 }).notNull(),
   role: varchar('role', { length: 10 }).notNull().default('MEMBER'),
@@ -51,6 +64,9 @@ export const sessions = pgTable('session', {
 // ── Members ────────────────────────────────────────────
 export const members = pgTable('member', {
   id: serial('id').primaryKey(),
+  messId: integer('mess_id')
+    .notNull()
+    .references(() => messes.id),
   name: varchar('name', { length: 100 }).notNull(),
   phone: varchar('phone', { length: 20 }),
   joinDate: date('join_date').notNull().defaultNow(),
@@ -65,22 +81,26 @@ export const months = pgTable(
   'mess_month',
   {
     id: serial('id').primaryKey(),
+    messId: integer('mess_id')
+      .notNull()
+      .references(() => messes.id),
     year: integer('year').notNull(),
     monthNo: integer('month_no').notNull(),
     closed: boolean('closed').notNull().default(false),
     managerId: integer('manager_id').references(() => members.id, { onDelete: 'set null' }),
     ...auditFields,
   },
-  (t) => [uniqueIndex('mess_month_year_month_no_idx').on(t.year, t.monthNo).where(sql`${t.deletedAt} IS NULL`)],
+  (t) => [uniqueIndex('mess_month_mess_year_month_no_idx').on(t.messId, t.year, t.monthNo).where(sql`${t.deletedAt} IS NULL`)],
 )
 
 // ── Month snapshots ────────────────────────────────────
-/** A closed month's balances, so later changes to members can't alter them. */
+/** A closed month's balances and meal types, so later changes to members or settings can't alter them. */
 export const monthSnapshots = pgTable('month_snapshot', {
   monthId: integer('month_id')
     .primaryKey()
     .references(() => months.id, { onDelete: 'cascade' }),
   balances: jsonb('balances').$type<MonthBalances>().notNull(),
+  mealTypes: jsonb('meal_types').$type<MealType[]>(),
   savedAt: timestamp('saved_at').notNull().defaultNow(),
   savedBy: integer('saved_by'),
 })
@@ -97,9 +117,7 @@ export const meals = pgTable(
       .notNull()
       .references(() => months.id, { onDelete: 'cascade' }),
     recordDate: date('record_date').notNull(),
-    breakfastCount: integer('breakfast_count').notNull().default(0),
-    lunchCount: integer('lunch_count').notNull().default(1),
-    dinnerCount: integer('dinner_count').notNull().default(1),
+    counts: jsonb('counts').$type<MealCounts>().notNull().default({}),
     status: varchar('status', { length: 10 }).notNull().default('approved'),
     approvedBy: integer('approved_by').references(() => members.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at'),
@@ -225,6 +243,10 @@ export const monthsRelations = relations(months, ({ one, many }) => ({
   manager: one(members, {
     fields: [months.managerId],
     references: [members.id],
+  }),
+  snapshot: one(monthSnapshots, {
+    fields: [months.id],
+    references: [monthSnapshots.monthId],
   }),
   meals: many(meals),
   bazar: many(bazar),

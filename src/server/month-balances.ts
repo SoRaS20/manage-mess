@@ -1,8 +1,11 @@
-import { and, eq, isNull, sum } from 'drizzle-orm'
+import { and, eq, isNull, notExists, sum } from 'drizzle-orm'
 import { db } from '../db'
 import { bazar, deposits, expenses, meals, members, months, monthSnapshots, previousBalances, rents } from '../db/schema'
 import { mealTotal } from '../lib/meals'
+import type { MealType } from '../lib/mess-settings'
 import { calculateMonth, type MonthBalances } from './balance'
+import type { SessionUser } from './session'
+import { findMonth } from './utils'
 
 type AmountTable = typeof bazar | typeof deposits | typeof rents | typeof previousBalances
 type AmountByMember = Map<number, number>
@@ -18,18 +21,14 @@ async function amountByMember(table: AmountTable, monthId: number): Promise<Amou
   return new Map(rows.map((r) => [r.memberId, Number(r.total)]))
 }
 
-async function mealsByMember(monthId: number): Promise<AmountByMember> {
+async function mealsByMember(monthId: number, mealTypes: MealType[]): Promise<AmountByMember> {
   const rows = await db
-    .select({
-      memberId: meals.memberId,
-      breakfastCount: sum(meals.breakfastCount).mapWith(Number),
-      lunchCount: sum(meals.lunchCount).mapWith(Number),
-      dinnerCount: sum(meals.dinnerCount).mapWith(Number),
-    })
+    .select({ memberId: meals.memberId, counts: meals.counts })
     .from(meals)
     .where(and(eq(meals.monthId, monthId), eq(meals.status, 'approved'), isNull(meals.deletedAt)))
-    .groupBy(meals.memberId)
-  return new Map(rows.map((r) => [r.memberId, mealTotal(r)]))
+  const totals: AmountByMember = new Map()
+  for (const row of rows) addTo(totals, row.memberId, mealTotal(row.counts, mealTypes))
+  return totals
 }
 
 async function expenseTotals(monthId: number) {
@@ -49,11 +48,11 @@ async function expenseTotals(monthId: number) {
   return { totals, paidBy }
 }
 
-/** Works the month out from its entries and today's members. */
-export async function calculateBalances(monthId: number): Promise<MonthBalances> {
+/** Works the month out from its entries, today's members and the mess's current settings. */
+export async function calculateBalances(mess: SessionUser['mess'], monthId: number): Promise<MonthBalances> {
   const [allMembers, mealCounts, expense, bazarPaid, deposited, rent, previous] = await Promise.all([
-    db.select().from(members).orderBy(members.name),
-    mealsByMember(monthId),
+    db.select().from(members).where(eq(members.messId, mess.id)).orderBy(members.name),
+    mealsByMember(monthId, mess.settings.mealTypes),
     expenseTotals(monthId),
     amountByMember(bazar, monthId),
     amountByMember(deposits, monthId),
@@ -73,7 +72,7 @@ export async function calculateBalances(monthId: number): Promise<MonthBalances>
     deposit: deposited.get(m.id) ?? 0,
   }))
 
-  return calculateMonth(activity, expense.totals)
+  return calculateMonth(activity, expense.totals, mess.settings.billSplit)
 }
 
 async function findSnapshot(monthId: number) {
@@ -81,21 +80,33 @@ async function findSnapshot(monthId: number) {
   return snapshot
 }
 
-async function loadSnapshot(monthId: number) {
+async function saveSnapshot(mess: SessionUser['mess'], monthId: number) {
+  await db
+    .insert(monthSnapshots)
+    .values({ monthId, balances: await calculateBalances(mess, monthId), mealTypes: mess.settings.mealTypes })
+    .onConflictDoNothing()
+}
+
+async function loadSnapshot(mess: SessionUser['mess'], monthId: number) {
   const snapshot = await findSnapshot(monthId)
   if (snapshot) return snapshot
 
   // Closed before snapshots existed, so it is saved the first time someone looks.
-  await db.insert(monthSnapshots).values({ monthId, balances: await calculateBalances(monthId) }).onConflictDoNothing()
+  await saveSnapshot(mess, monthId)
   return findSnapshot(monthId)
 }
 
-/** The only source of balances: every page reads from here. Closed months show what was saved, open ones are live. */
-export async function loadMonthBalances(monthId: number) {
-  const [month] = await db.select().from(months).where(and(eq(months.id, monthId), isNull(months.deletedAt))).limit(1)
-  if (!month) return null
+/** Saves every closed month that has no snapshot yet. */
+export async function saveClosedMonths(mess: SessionUser['mess']) {
+  const saved = db.select().from(monthSnapshots).where(eq(monthSnapshots.monthId, months.id))
+  const unsaved = await db.select({ id: months.id }).from(months).where(and(eq(months.messId, mess.id), eq(months.closed, true), isNull(months.deletedAt), notExists(saved)))
+  for (const { id } of unsaved) await saveSnapshot(mess, id)
+}
 
-  const snapshot = month.closed ? await loadSnapshot(monthId) : undefined
-  const balances = snapshot?.balances ?? (await calculateBalances(monthId))
+/** The only source of balances: every page reads from here. Closed months show what was saved, open ones are live. */
+export async function loadMonthBalances(user: SessionUser, monthId: number) {
+  const month = await findMonth(user, monthId)
+  const snapshot = month.closed ? await loadSnapshot(user.mess, monthId) : undefined
+  const balances = snapshot?.balances ?? (await calculateBalances(user.mess, monthId))
   return { month, savedAt: snapshot?.savedAt.toISOString() ?? null, ...balances }
 }

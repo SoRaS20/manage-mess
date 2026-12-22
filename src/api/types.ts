@@ -15,10 +15,6 @@ export type LedgerEntryType = LedgerEntry['type']
 export type MonthlyReport = Result<typeof getMonthlyReport>
 export type MemberBalance = MonthlyReport['members'][number]
 
-export type MealSlot = 'breakfast' | 'lunch' | 'dinner'
-export type MealCounts = { breakfastCount: number; lunchCount: number; dinnerCount: number }
-
-export type ExpenseCategory = 'gas' | 'electricity' | 'water' | 'internet' | 'other'
 export type ExpenseType = 'regular' | 'billable'
 
 export type MemberPayload = {
@@ -38,6 +34,7 @@ export type MoneyEntryInput = {
   amount: number
   date: string
   note: string
-  category: ExpenseCategory
+  /** A bill category's key. */
+  category: string
   expenseType: ExpenseType
 }

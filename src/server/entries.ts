@@ -2,11 +2,19 @@ import { and, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '../db'
 import { bazar, expenses, meals } from '../db/schema'
 import type { deposits, previousBalances, rents } from '../db/schema'
+import { FORBIDDEN } from '../lib/auth-messages'
 import type { SessionUser } from './session'
-import { assertCanManageMonth } from './utils'
+import { assertCanManageMonth, assertOwnMembers, canManage } from './utils'
 
 type ReviewableTable = typeof meals | typeof bazar | typeof expenses
 type EntryTable = ReviewableTable | typeof deposits | typeof rents | typeof previousBalances
+
+/** Whether a new bazar or bill counts at once or waits for the manager. The mess decides if members may add it at all. */
+export function newEntryStatus(user: SessionUser, month: { managerId: number | null }, membersMayAdd: boolean): 'approved' | 'pending' {
+  if (canManage(user, month)) return 'approved'
+  if (!membersMayAdd) throw new Error(FORBIDDEN)
+  return user.mess.settings.approveMoney ? 'pending' : 'approved'
+}
 
 /** Finds a live entry and checks that the user may manage the open month it belongs to. */
 export async function assertCanManageEntry(user: SessionUser, table: EntryTable, id: number) {
@@ -52,6 +60,7 @@ export type MemberAmount = { memberId: number; amount: number | null }
 /** Rent and previous balances hold one amount per member per month. Null removes it. All or nothing. */
 export async function setMemberAmounts(user: SessionUser, table: typeof rents | typeof previousBalances, monthId: number, entries: MemberAmount[]) {
   await assertCanManageMonth(user, monthId)
+  await assertOwnMembers(user, entries.map((e) => e.memberId))
   await db.transaction(async (tx) => {
     for (const { memberId, amount } of entries) {
       // Deleted rows are reused, because they can still block an insert.

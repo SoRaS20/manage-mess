@@ -71,11 +71,25 @@ test('what members still owe equals what the mess has not yet collected', () => 
 test('an empty month is all zeros', () => {
   const { summary, members, totals } = calculateMonth([], { regular: 100, billable: 0 })
   assert.equal(summary.mealRate, 0)
-  assert.equal(summary.expenseSharePerMember, 0)
+  assert.equal(summary.sharingCount, 0)
   assert.deepEqual(members, [])
   assert.equal(totals.netDue, 0)
 })
 
 test('rounding never produces negative zero', () => {
   assert.ok(Object.is(round2(-0.001), 0))
+})
+
+test('each kind of bill can be shared by meals eaten instead of equally', () => {
+  const people = [member({ meals: 30 }), member({ meals: 10 }), member()]
+  const { members, totals } = calculateMonth(people, { regular: 300, billable: 400 }, { regular: 'equal', billable: 'meals' })
+  assert.deepEqual(members.map((m) => m.billableShare), [300, 100, 0])
+  assert.deepEqual(members.map((m) => m.regularShare), [100, 100, 100])
+  assert.equal(totals.expenseShare, 700)
+})
+
+test('bills shared by meals are split equally while nobody has eaten', () => {
+  const { summary, members } = calculateMonth([member(), member()], { regular: 0, billable: 100 }, { regular: 'meals', billable: 'meals' })
+  assert.deepEqual(members.map((m) => m.billableShare), [50, 50])
+  assert.equal(summary.billSplit.billable, 'equal')
 })

@@ -4,32 +4,48 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useDeleteEntry, useMembers, useSaveEntry } from '@/api/hooks'
-import type { ExpenseCategory, LedgerEntry, LedgerEntryType, Month, MoneyEntryInput } from '@/api/types'
+import type { LedgerEntry, LedgerEntryType, Month, MoneyEntryInput } from '@/api/types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Choice, DialogForm, Field } from '@/components/form'
 import { MemberAmountsForm } from '@/components/member-amounts-form'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { addDays, daysOf, nearestDay, todayISO } from '@/lib/dates'
-import { BILL_CATEGORIES, ENTRY_TYPES } from '@/lib/entries'
-import { formatTaka, monthLabel } from '@/lib/format'
+import { addDays, daysOf, nearestDay } from '@/lib/dates'
+import { ENTRY_TYPES } from '@/lib/entries'
+import { monthLabel } from '@/lib/format'
+import { activeOnly } from '@/lib/meals'
+import { useMess, useMoney, useToday } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { useUser } from '@/lib/session'
 
 type EntryRequest = { type: LedgerEntryType; entry?: LedgerEntry }
 
-const EntrySheetContext = createContext<{ canAdd: boolean; openEntry: (request?: EntryRequest) => void }>({ canAdd: false, openEntry: () => {} })
+const EntrySheetContext = createContext<{ canAdd: boolean; addable: LedgerEntryType[]; openEntry: (request?: EntryRequest) => void }>({ canAdd: false, addable: [], openEntry: () => {} })
+
+/** What the user may add, given the mess's settings and whether they manage the month. */
+function useAddableTypes(canManage: boolean): LedgerEntryType[] {
+  const { membersAddBazar, membersAddBills, usesRent, usesPreviousDues } = useMess().settings
+  const allowed: Record<LedgerEntryType, boolean> = {
+    bazar: canManage || membersAddBazar,
+    expense: canManage || membersAddBills,
+    deposit: canManage,
+    rent: canManage && usesRent,
+    previous_balance: canManage && usesPreviousDues,
+  }
+  return (Object.keys(allowed) as LedgerEntryType[]).filter((type) => allowed[type])
+}
 
 /** Lets any page open the one form used for all money entries. */
 export const useEntrySheet = () => useContext(EntrySheetContext)
 
 export function EntrySheetProvider({ children }: { children: ReactNode }) {
   const { month, canManage } = useSelectedMonth()
+  const addable = useAddableTypes(canManage)
   const [request, setRequest] = useState<EntryRequest>({ type: 'bazar' })
   const [open, setOpen] = useState(false)
 
-  const openEntry = (next: EntryRequest = { type: 'bazar' }) => {
+  const openEntry = (next: EntryRequest = { type: addable[0] }) => {
     setRequest(next)
     setOpen(true)
   }
@@ -37,7 +53,7 @@ export function EntrySheetProvider({ children }: { children: ReactNode }) {
   const title = request.entry ? `Edit ${ENTRY_TYPES[request.type].label.toLowerCase()}` : 'Add to the month'
 
   return (
-    <EntrySheetContext.Provider value={{ canAdd: !!month && !month.closed, openEntry }}>
+    <EntrySheetContext.Provider value={{ canAdd: !!month && !month.closed && addable.length > 0, addable, openEntry }}>
       {children}
       {month ? (
         <Dialog open={open} onOpenChange={setOpen} title={title} description={monthLabel(month)}>
@@ -50,10 +66,10 @@ export function EntrySheetProvider({ children }: { children: ReactNode }) {
 
 function EntrySheetContent({ request, month, canManage, onDone }: { request: EntryRequest; month: Month; canManage: boolean; onDone: () => void }) {
   const [type, setType] = useState(request.type)
-  const types = (Object.keys(ENTRY_TYPES) as LedgerEntryType[]).filter((t) => canManage || !ENTRY_TYPES[t].managerOnly)
+  const { addable } = useEntrySheet()
 
   const typePicker = request.entry ? null : (
-    <Choice label="What are you adding?" options={types.map((value) => ({ value, label: ENTRY_TYPES[value].label }))} value={type} onChange={setType} />
+    <Choice label="What are you adding?" options={addable.map((value) => ({ value, label: ENTRY_TYPES[value].label }))} value={type} onChange={setType} />
   )
 
   if (type === 'rent' || type === 'previous_balance') {
@@ -69,7 +85,7 @@ const entrySchema = z.object({
   memberId: z.number({ message: 'Choose a member' }),
   date: z.string().min(1, 'Choose a date'),
   note: z.string().max(255, 'Keep the note under 255 characters'),
-  category: z.enum(['gas', 'electricity', 'water', 'internet', 'other']),
+  category: z.string(),
   expenseType: z.enum(['regular', 'billable']),
 })
 type EntryFormValues = z.infer<typeof entrySchema>
@@ -91,7 +107,13 @@ function EntryForm({
 }) {
   const user = useUser()
   const { data: members = [] } = useMembers()
-  const save = useSaveEntry(month.id, !canManage)
+  const { settings } = useMess()
+  const today = useToday()
+  const money = useMoney()
+  // A removed category stays available on the bills that already use it.
+  const categories = settings.billCategories.filter((c) => !c.archived || c.key === entry?.category)
+  const firstCategory = activeOnly(settings.billCategories)[0]
+  const save = useSaveEntry(month.id, !canManage && settings.approveMoney)
   const remove = useDeleteEntry(month.id)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -100,10 +122,10 @@ function EntryForm({
     defaultValues: {
       amount: entry ? String(entry.amount) : '',
       memberId: entry ? (entry.memberId ?? MESS_FUND) : (user?.memberId ?? undefined),
-      date: entry?.entryDate ?? nearestDay(month),
+      date: entry?.entryDate ?? nearestDay(month, today),
       note: entry?.description ?? '',
-      category: (entry?.category as ExpenseCategory | undefined) ?? 'electricity',
-      expenseType: entry?.expenseType === 'regular' ? 'regular' : 'billable',
+      category: entry?.category ?? firstCategory.key,
+      expenseType: entry ? (entry.expenseType === 'regular' ? 'regular' : 'billable') : firstCategory.kind,
     },
   })
   const { errors } = form.formState
@@ -119,7 +141,6 @@ function EntryForm({
   if (isBill) people.push({ value: MESS_FUND, label: 'Mess fund' })
 
   const days = daysOf(month)
-  const today = todayISO()
   const quickDays = [
     { value: today, label: 'Today' },
     { value: addDays(today, -1), label: 'Yesterday' },
@@ -147,18 +168,18 @@ function EntryForm({
         }
       >
         {header}
-        <Field label="Amount (৳)" error={errors.amount?.message}>
+        <Field label={`Amount (${settings.currency})`} error={errors.amount?.message}>
           <Input type="number" inputMode="decimal" step="0.01" min={0} placeholder="0" autoFocus={!entry} aria-invalid={!!errors.amount} className="h-14 text-2xl font-semibold tabular-nums md:text-2xl" {...form.register('amount')} />
         </Field>
         {isBill ? (
           <>
             <Choice
               label="Which bill?"
-              options={BILL_CATEGORIES}
+              options={categories.map((c) => ({ value: c.key, label: c.name }))}
               value={values.category}
               onChange={(category) => {
                 set('category', category)
-                set('expenseType', category === 'other' ? 'regular' : 'billable')
+                set('expenseType', categories.find((c) => c.key === category)?.kind ?? 'billable')
               }}
             />
             <Choice
@@ -189,7 +210,7 @@ function EntryForm({
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
           title="Delete this entry?"
-          description={`${ENTRY_TYPES[type].label} of ${formatTaka(entry.amount)}${entry.memberName ? ` by ${entry.memberName}` : ''} will be removed from the month.`}
+          description={`${ENTRY_TYPES[type].label} of ${money(entry.amount)}${entry.memberName ? ` by ${entry.memberName}` : ''} will be removed from the month.`}
           confirmLabel="Delete"
           destructive
           submitting={remove.isPending}

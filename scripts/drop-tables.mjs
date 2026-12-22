@@ -25,6 +25,7 @@ async function dropTables() {
       DROP TABLE IF EXISTS member CASCADE;
       DROP TABLE IF EXISTS app_user CASCADE;
       DROP TABLE IF EXISTS session CASCADE;
+      DROP TABLE IF EXISTS mess CASCADE;
     `)
     console.log('[drop-tables] All tables dropped.')
   } catch (err) {

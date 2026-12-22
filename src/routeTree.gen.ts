@@ -20,6 +20,8 @@ import { Route as MoneyRouteImport } from './routes/money'
 import { Route as MonthsRouteImport } from './routes/months'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StartRouteImport } from './routes/start'
 import { Route as MonthsMonthIdRouteImport } from './routes/months_.$monthId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -77,6 +79,16 @@ const ReportsRoute = ReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StartRoute = StartRouteImport.update({
+  id: '/start',
+  path: '/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MonthsMonthIdRoute = MonthsMonthIdRouteImport.update({
   id: '/months_/$monthId',
   path: '/months/$monthId',
@@ -95,6 +107,8 @@ export interface FileRoutesByFullPath {
   '/months': typeof MonthsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/start': typeof StartRoute
   '/months/$monthId': typeof MonthsMonthIdRoute
 }
 export interface FileRoutesByTo {
@@ -109,6 +123,8 @@ export interface FileRoutesByTo {
   '/months': typeof MonthsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/start': typeof StartRoute
   '/months/$monthId': typeof MonthsMonthIdRoute
 }
 export interface FileRoutesById {
@@ -124,6 +140,8 @@ export interface FileRoutesById {
   '/months': typeof MonthsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/start': typeof StartRoute
   '/months_/$monthId': typeof MonthsMonthIdRoute
 }
 export interface FileRouteTypes {
@@ -140,6 +158,8 @@ export interface FileRouteTypes {
     | '/months'
     | '/profile'
     | '/reports'
+    | '/settings'
+    | '/start'
     | '/months/$monthId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -154,6 +174,8 @@ export interface FileRouteTypes {
     | '/months'
     | '/profile'
     | '/reports'
+    | '/settings'
+    | '/start'
     | '/months/$monthId'
   id:
     | '__root__'
@@ -168,6 +190,8 @@ export interface FileRouteTypes {
     | '/months'
     | '/profile'
     | '/reports'
+    | '/settings'
+    | '/start'
     | '/months_/$monthId'
   fileRoutesById: FileRoutesById
 }
@@ -183,6 +207,8 @@ export interface RootRouteChildren {
   MonthsRoute: typeof MonthsRoute
   ProfileRoute: typeof ProfileRoute
   ReportsRoute: typeof ReportsRoute
+  SettingsRoute: typeof SettingsRoute
+  StartRoute: typeof StartRoute
   MonthsMonthIdRoute: typeof MonthsMonthIdRoute
 }
 
@@ -265,6 +291,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/start': {
+      id: '/start'
+      path: '/start'
+      fullPath: '/start'
+      preLoaderRoute: typeof StartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/months_/$monthId': {
       id: '/months_/$monthId'
       path: '/months/$monthId'
@@ -287,6 +327,8 @@ const rootRouteChildren: RootRouteChildren = {
   MonthsRoute: MonthsRoute,
   ProfileRoute: ProfileRoute,
   ReportsRoute: ReportsRoute,
+  SettingsRoute: SettingsRoute,
+  StartRoute: StartRoute,
   MonthsMonthIdRoute: MonthsMonthIdRoute,
 }
 export const routeTree = rootRouteImport

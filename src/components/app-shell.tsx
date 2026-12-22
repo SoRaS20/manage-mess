@@ -1,15 +1,16 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { CalendarRange, CircleUserRound, House, Lock, Plus, Scale, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarRange, CircleUserRound, House, Lock, Plus, Scale, Settings, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
 import { EntrySheetProvider, useEntrySheet } from '@/components/entry-sheet'
 import { MonthSelect } from '@/components/month-select'
 import { Button } from '@/components/ui/button'
 import { monthLabel } from '@/lib/format'
+import { useMess } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
-type NavItem = { to: '/' | '/meals' | '/money' | '/balances' | '/members' | '/months' | '/account'; label: string; icon: LucideIcon }
+type NavItem = { to: '/' | '/meals' | '/money' | '/balances' | '/members' | '/months' | '/settings' | '/account'; label: string; icon: LucideIcon; adminOnly?: boolean }
 
 // Everyday pages, all about the selected month. On phones these sit in the bottom bar.
 const MAIN: NavItem[] = [
@@ -23,6 +24,7 @@ const MAIN: NavItem[] = [
 const SETUP: NavItem[] = [
   { to: '/members', label: 'Members', icon: Users },
   { to: '/months', label: 'Months', icon: CalendarRange },
+  { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true },
   { to: '/account', label: 'Account', icon: CircleUserRound },
 ]
 
@@ -50,20 +52,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function Sidebar() {
   const { canAdd, openEntry } = useEntrySheet()
+  const mess = useMess()
+  const isAdmin = useUser()?.role === 'ADMIN'
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-4 border-r bg-card p-4 md:flex">
-      <p className="px-3 pt-1 text-lg font-bold tracking-tight">Mess Manager</p>
+      <p className="truncate px-3 pt-1 text-lg font-bold tracking-tight" title={mess.name}>
+        {mess.name}
+      </p>
       <MonthPicker className="w-full" />
       <Button size="lg" onClick={() => openEntry()} disabled={!canAdd}>
         <Plus /> Add
       </Button>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
         {MAIN.map((item) => (
-          <SidebarLink key={item.to} {...item} />
+          <SidebarLink key={item.to} to={item.to} label={item.label} icon={item.icon} />
         ))}
         <div className="mt-auto flex flex-col gap-1 border-t pt-4">
-          {SETUP.map((item) => (
-            <SidebarLink key={item.to} {...item} />
+          {SETUP.filter((item) => isAdmin || !item.adminOnly).map((item) => (
+            <SidebarLink key={item.to} to={item.to} label={item.label} icon={item.icon} />
           ))}
         </div>
       </nav>
@@ -71,7 +77,7 @@ function Sidebar() {
   )
 }
 
-function SidebarLink({ to, label, icon: Icon }: NavItem) {
+function SidebarLink({ to, label, icon: Icon }: Omit<NavItem, 'adminOnly'>) {
   return (
     <Link
       to={to}
@@ -87,13 +93,14 @@ function SidebarLink({ to, label, icon: Icon }: NavItem) {
 
 function TopBar({ showsMonth }: { showsMonth: boolean }) {
   const user = useUser()
+  const mess = useMess()
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-card px-4 md:hidden">
       {showsMonth ? (
         <MonthPicker className="-ml-2 border-transparent text-base font-semibold" />
       ) : (
-        <Link to="/" className="font-bold tracking-tight">
-          Mess Manager
+        <Link to="/" className="truncate font-bold tracking-tight">
+          {mess.name}
         </Link>
       )}
       <Link to="/account" aria-label="Account, members and months" className="-mr-1 flex size-11 items-center justify-center rounded-full">

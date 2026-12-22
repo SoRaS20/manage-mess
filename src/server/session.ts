@@ -2,7 +2,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { deleteCookie, getCookie, getRequestHeader, getRequestProtocol, setCookie } from '@tanstack/react-start/server'
 import { and, eq, gt, isNull, lt } from 'drizzle-orm'
 import { db } from '../db'
-import { members, sessions, users } from '../db/schema'
+import { members, messes, sessions, users } from '../db/schema'
+import { completeSettings, type MessSettings, type MessType } from '../lib/mess-settings'
 
 const COOKIE = 'mess_session'
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -13,6 +14,7 @@ export type SessionUser = {
   username: string
   role: 'ADMIN' | 'MEMBER'
   memberId: number | null
+  mess: { id: number; name: string; type: MessType; settings: MessSettings }
 }
 
 /** Bans and deleted member profiles end access. Admins don't need a profile. */
@@ -68,9 +70,11 @@ export async function getSession(): Promise<{ id: number; user: SessionUser } | 
       role: users.role,
       memberId: members.id,
       banned: members.banned,
+      mess: { id: messes.id, name: messes.name, type: messes.type, settings: messes.settings },
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
+    .innerJoin(messes, and(eq(messes.id, users.messId), isNull(messes.deletedAt)))
     .leftJoin(members, and(eq(members.userId, users.id), isNull(members.deletedAt)))
     .where(and(eq(sessions.token, hashToken(token)), gt(sessions.expiresAt, now), isNull(users.deletedAt)))
     .limit(1)
@@ -86,6 +90,12 @@ export async function getSession(): Promise<{ id: number; user: SessionUser } | 
 
   return {
     id: row.sessionId,
-    user: { id: row.userId, username: row.username, role: row.role === 'ADMIN' ? 'ADMIN' : 'MEMBER', memberId: row.memberId },
+    user: {
+      id: row.userId,
+      username: row.username,
+      role: row.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+      memberId: row.memberId,
+      mess: { ...row.mess, settings: completeSettings(row.mess.settings) },
+    },
   }
 }

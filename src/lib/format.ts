@@ -1,10 +1,11 @@
-const takaFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const centsFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const numberFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 
-/** ৳1,200 or ৳1,200.50. Whole amounts drop the decimals, so they are quicker to read. */
-export function formatTaka(amount: number): string {
+/** ৳1,200 or ৳1,200.50, or BDT 1,200 when the currency is letters. Whole amounts drop the decimals, so they are quicker to read. */
+export function formatMoney(amount: number, currency: string): string {
   const abs = Math.abs(amount)
-  return `${amount < 0 ? '−' : ''}৳${Number.isInteger(abs) ? numberFmt.format(abs) : takaFmt.format(abs)}`
+  const symbol = /[a-z]$/i.test(currency) ? `${currency}\u00a0` : currency
+  return `${amount < 0 ? '−' : ''}${symbol}${Number.isInteger(abs) ? numberFmt.format(abs) : centsFmt.format(abs)}`
 }
 
 export function formatNumber(value: number): string {
