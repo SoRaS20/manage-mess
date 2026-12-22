@@ -30,7 +30,7 @@ Listed in recommended order.
 | # | Change | Main files | Status |
 |---|---|---|---|
 | 9 | Check session and role on the server for every function, use httpOnly cookies, validate input with Zod | `src/server/middleware.ts`, `src/server/session.ts`, `src/server/validation.ts`, all of `src/server/` | Done |
-| 9b | Account and entry follow-ups: admin password reset, login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
+| 9b | Account and entry follow-ups: login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
 | 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
@@ -93,7 +93,10 @@ One installation holds any number of messes. Users, members and months belong to
 - **Settings:** stored as one document per mess and checked by `messSettings` in `src/lib/mess-settings.ts`. They cover the currency, time zone, meal types and what each counts as, usual meals, how early meals can change, bill categories, how bills are split, rent, previous dues, approvals and what members can add.
 - **Removing a meal type or bill category** hides it. Older entries keep their name and still count.
 - **Changing settings** affects open months. Closed months keep the balances and meal types they closed with.
+- **Forgotten passwords:** an admin can reset any other member's on the Members page, which also signs them out. An admin can't reset their own, so it is worth having two.
 - **One login belongs to one mess,** and usernames are unique across all of them.
+
+**Starting with an empty database:** run `pnpm db:push` to create the tables, then open `/start`.
 
 **Upgrading an existing database:** run `node scripts/migrate-multi-mess.mjs "Name of your mess"` before deploying. It moves everything into the first mess, with the rules the app used to have built in, and also adds `month_snapshot`.
 
@@ -149,7 +152,6 @@ Example: 2,400 in meals, a 500 expense share, 3,000 rent and a 3,500 deposit lea
 | Meals are entered one dialog at a time: 180 dialogs for six members over 30 days | 12 |
 | Rents and previous balances are retyped every month, and credits can't be entered | 13 |
 | Managers have to hunt for pending items | 14 |
-| No admin password reset | 9b |
 | Banned members can still log in | 9 |
 | Bazar, expenses and deposits can be dated outside their month, and amounts can be 0 | 9b |
 | Submitting the login form before the page finishes loading puts the username and password in the URL | 9 |

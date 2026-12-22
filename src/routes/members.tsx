@@ -4,7 +4,7 @@ import { ChevronRight, Plus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useCreateMember, useMembers, useSetMemberAdmin, useToggleMemberActive, useUpdateMember } from '@/api/hooks'
+import { useCreateMember, useMembers, useResetPassword, useSetMemberAdmin, useToggleMemberActive, useUpdateMember } from '@/api/hooks'
 import type { Member } from '@/api/types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DialogForm, Field } from '@/components/form'
@@ -28,9 +28,11 @@ function MembersPage() {
   const isAdmin = useUser()?.role === 'ADMIN'
   const [open, setOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [resetting, setResetting] = useState(false)
 
   const openForm = (id: number | null) => {
     setEditingId(id)
+    setResetting(false)
     setOpen(true)
   }
 
@@ -61,8 +63,12 @@ function MembersPage() {
         </Section>
       ) : null}
 
-      <Dialog open={open} onOpenChange={setOpen} title={editing ? editing.name : 'Add member'}>
-        <MemberForm key={editingId ?? 'new'} member={editing} onDone={() => setOpen(false)} />
+      <Dialog open={open} onOpenChange={setOpen} title={editing ? (resetting ? `Reset ${editing.name}'s password` : editing.name) : 'Add member'}>
+        {editing && resetting ? (
+          <ResetPasswordForm member={editing} onDone={() => setOpen(false)} />
+        ) : (
+          <MemberForm key={editingId ?? 'new'} member={editing} onResetPassword={() => setResetting(true)} onDone={() => setOpen(false)} />
+        )}
       </Dialog>
     </>
   )
@@ -101,6 +107,8 @@ function MemberList({ members, onSelect }: { members: Member[]; onSelect?: (memb
   )
 }
 
+const MIN_PASSWORD = 'Use at least 6 characters'
+
 const memberSchema = z
   .object({
     name: z.string().trim().min(2, 'Enter at least 2 letters').max(100, 'Keep the name under 100 letters'),
@@ -111,12 +119,13 @@ const memberSchema = z
     password: z.string(),
   })
   .refine((v) => !v.createAppUser || v.username.trim().length >= 3, { message: 'Use at least 3 characters', path: ['username'] })
-  .refine((v) => !v.createAppUser || v.password.length >= 6, { message: 'Use at least 6 characters', path: ['password'] })
+  .refine((v) => !v.createAppUser || v.password.length >= 6, { message: MIN_PASSWORD, path: ['password'] })
 
-function MemberForm({ member, onDone }: { member: Member | null; onDone: () => void }) {
+function MemberForm({ member, onResetPassword, onDone }: { member: Member | null; onResetPassword: () => void; onDone: () => void }) {
   const create = useCreateMember()
   const update = useUpdateMember()
   const today = useToday()
+  const myMemberId = useUser()?.memberId
   const form = useForm<z.infer<typeof memberSchema>>({
     resolver: zodResolver(memberSchema),
     defaultValues: {
@@ -150,7 +159,14 @@ function MemberForm({ member, onDone }: { member: Member | null; onDone: () => v
       </Field>
 
       {member?.user ? (
-        <p className="text-sm text-muted-foreground">Signs in as {member.user.username}</p>
+        <div className="flex min-h-9 items-center justify-between gap-3">
+          <p className="min-w-0 truncate text-sm text-muted-foreground">Signs in as {member.user.username}</p>
+          {member.id === myMemberId ? null : (
+            <Button type="button" variant="outline" size="sm" onClick={onResetPassword}>
+              Reset password
+            </Button>
+          )}
+        </div>
       ) : (
         <div className="space-y-4 rounded-xl bg-muted p-4">
           <label className="flex cursor-pointer items-center gap-3 font-medium">
@@ -171,6 +187,27 @@ function MemberForm({ member, onDone }: { member: Member | null; onDone: () => v
       )}
 
       {member ? <MemberStatus member={member} /> : null}
+    </DialogForm>
+  )
+}
+
+const resetSchema = z.object({ password: z.string().min(6, MIN_PASSWORD) })
+
+/** Shows the password as it is typed, because the admin has to pass it on. */
+function ResetPasswordForm({ member, onDone }: { member: Member; onDone: () => void }) {
+  const reset = useResetPassword()
+  const form = useForm<z.infer<typeof resetSchema>>({ resolver: zodResolver(resetSchema), defaultValues: { password: '' } })
+  const error = form.formState.errors.password?.message
+
+  return (
+    <DialogForm
+      submitLabel="Reset password"
+      submitting={reset.isPending}
+      onSubmit={form.handleSubmit(({ password }) => reset.mutate({ id: member.id, password }, { onSuccess: onDone }))}
+    >
+      <Field label="New password" hint="They'll be signed out everywhere. Share it with them, and they can change it in Account." error={error}>
+        <Input autoFocus autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!error} {...form.register('password')} />
+      </Field>
     </DialogForm>
   )
 }

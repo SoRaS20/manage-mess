@@ -6,7 +6,7 @@ import { createDeposit, deleteDeposit, updateDeposit } from '@/server/deposits'
 import { approveExpense, createExpense, deleteExpense, rejectExpense, updateExpense } from '@/server/expenses'
 import { getLedgerByMonth } from '@/server/ledger'
 import { approveMeal, approvePendingMeals, fillDayMeals, getMealsByMonth, rejectMeal, setMeal } from '@/server/meals'
-import { createMember, listMembers, setMemberAdmin, toggleMemberActive, updateMember } from '@/server/members'
+import { createMember, listMembers, resetMemberPassword, setMemberAdmin, toggleMemberActive, updateMember } from '@/server/members'
 import { closeMonth, createMonth, deleteMonth, listMonths, reopenMonth, setManager, updateMonth } from '@/server/months'
 import { setPreviousBalances } from '@/server/previousBalances'
 import { setRents } from '@/server/rents'
@@ -74,14 +74,14 @@ export function useWaiting(monthId: number) {
 function useAction<Input, Output>(options: {
   run: (input: Input) => Promise<Output>
   success: string | ((output: Output, input: Input) => string)
-  refresh: (queryClient: QueryClient) => Promise<unknown>
+  refresh?: (queryClient: QueryClient) => Promise<unknown>
 }) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: options.run,
     onSuccess: (output, input) => {
       toast.success(typeof options.success === 'string' ? options.success : options.success(output, input))
-      void options.refresh(queryClient)
+      void options.refresh?.(queryClient)
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -227,6 +227,13 @@ export function useSetMemberAdmin() {
     run: (data: { id: number; admin: boolean }) => setMemberAdmin({ data }),
     success: (_output, { admin }) => (admin ? 'Now an admin' : 'No longer an admin'),
     refresh: refreshMembers,
+  })
+}
+
+export function useResetPassword() {
+  return useAction({
+    run: (data: { id: number; password: string }) => resetMemberPassword({ data }),
+    success: 'Password reset',
   })
 }
 

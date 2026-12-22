@@ -16,6 +16,7 @@ async function dropTables() {
     console.log('[drop-tables] Dropping all tables...')
     await pool.query(`
       DROP TABLE IF EXISTS month_snapshot CASCADE;
+      DROP TABLE IF EXISTS previous_balance CASCADE;
       DROP TABLE IF EXISTS rent CASCADE;
       DROP TABLE IF EXISTS deposit CASCADE;
       DROP TABLE IF EXISTS expense CASCADE;
@@ -26,6 +27,8 @@ async function dropTables() {
       DROP TABLE IF EXISTS app_user CASCADE;
       DROP TABLE IF EXISTS session CASCADE;
       DROP TABLE IF EXISTS mess CASCADE;
+      -- Left over from the old backend.
+      DROP SEQUENCE IF EXISTS hibernate_sequence;
     `)
     console.log('[drop-tables] All tables dropped.')
   } catch (err) {

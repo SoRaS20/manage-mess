@@ -3,10 +3,10 @@ import { and, eq, asc, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { members, users } from '../db/schema'
-import { createLogin } from './logins'
+import { createLogin, setPassword } from './logins'
 import { requireAdmin, requireUser } from './middleware'
 import type { SessionUser } from './session'
-import { id, idInput, input, isoDate, personName } from './validation'
+import { id, idInput, input, isoDate, password, personName } from './validation'
 
 const phone = z
   .string()
@@ -114,6 +114,18 @@ export const setMemberAdmin = createServerFn({ method: 'POST' as const })
     if (!userId) throw new Error('This member needs a login first.')
     if (userId === context.user.id) throw new Error("You can't change your own role.")
     await db.update(users).set({ role: data.admin ? 'ADMIN' : 'MEMBER', updatedBy: context.user.id }).where(eq(users.id, userId))
+    return { success: true }
+  })
+
+/** For members who forgot theirs. Admins change their own in Account, where the current one is asked for. */
+export const resetMemberPassword = createServerFn({ method: 'POST' as const })
+  .middleware([requireAdmin])
+  .validator(input(z.object({ id, password })))
+  .handler(async ({ data, context }) => {
+    const { userId } = await findMember(context.user, data.id)
+    if (!userId) throw new Error('This member needs a login first.')
+    if (userId === context.user.id) throw new Error('Change your own password in Account.')
+    await setPassword({ userId, password: data.password, updatedBy: context.user.id })
     return { success: true }
   })
 

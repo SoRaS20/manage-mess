@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { db } from '../db'
 import { members, sessions, users } from '../db/schema'
+import { setPassword } from './logins'
 import { requireUser } from './middleware'
 import { endSession, getSession, hasAccess, startSession } from './session'
 import { id, input, password } from './validation'
@@ -62,10 +63,7 @@ export const changePasswordServerFn = createServerFn({ method: 'POST' as const }
     const valid = await bcrypt.compare(data.currentPassword, user.password)
     if (!valid) throw new Error('Current password is incorrect')
 
-    const hash = await bcrypt.hash(data.newPassword, 10)
-    await db.update(users).set({ password: hash, updatedBy: user.id }).where(eq(users.id, user.id))
-    await db.delete(sessions).where(and(eq(sessions.userId, user.id), ne(sessions.id, context.sessionId)))
-
+    await setPassword({ userId: user.id, password: data.newPassword, updatedBy: user.id, keepSessionId: context.sessionId })
     return { message: 'Password changed successfully' }
   })
 
