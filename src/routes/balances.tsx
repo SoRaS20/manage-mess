@@ -8,6 +8,7 @@ import { NetDue } from '@/components/net-due'
 import { Avatar, EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
 import { Statement } from '@/components/statement'
+import { formatFullDate } from '@/lib/dates'
 import { formatNumber, formatTaka } from '@/lib/format'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -42,6 +43,9 @@ function BalancesPage({ month }: { month: Month }) {
           />
         </div>
       </PageHeader>
+      {report.savedAt ? (
+        <p className="mb-4 text-sm text-muted-foreground">Final balances, saved on {formatFullDate(report.savedAt)}. Changes to members no longer affect them.</p>
+      ) : null}
       {report.members.length === 0 ? (
         <Section><EmptyState title="No members this month" /></Section>
       ) : view === 'table' ? (

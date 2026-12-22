@@ -1,8 +1,8 @@
 import { and, eq, isNull, sum } from 'drizzle-orm'
 import { db } from '../db'
-import { bazar, deposits, expenses, meals, members, months, previousBalances, rents } from '../db/schema'
+import { bazar, deposits, expenses, meals, members, months, monthSnapshots, previousBalances, rents } from '../db/schema'
 import { mealTotal } from '../lib/meals'
-import { calculateMonth } from './balance'
+import { calculateMonth, type MonthBalances } from './balance'
 
 type AmountTable = typeof bazar | typeof deposits | typeof rents | typeof previousBalances
 type AmountByMember = Map<number, number>
@@ -49,11 +49,8 @@ async function expenseTotals(monthId: number) {
   return { totals, paidBy }
 }
 
-/** The only source of balances: every page reads from here. */
-export async function loadMonthBalances(monthId: number) {
-  const [month] = await db.select().from(months).where(and(eq(months.id, monthId), isNull(months.deletedAt))).limit(1)
-  if (!month) return null
-
+/** Works the month out from its entries and today's members. */
+export async function calculateBalances(monthId: number): Promise<MonthBalances> {
   const [allMembers, mealCounts, expense, bazarPaid, deposited, rent, previous] = await Promise.all([
     db.select().from(members).orderBy(members.name),
     mealsByMember(monthId),
@@ -76,5 +73,29 @@ export async function loadMonthBalances(monthId: number) {
     deposit: deposited.get(m.id) ?? 0,
   }))
 
-  return { month, ...calculateMonth(activity, expense.totals) }
+  return calculateMonth(activity, expense.totals)
+}
+
+async function findSnapshot(monthId: number) {
+  const [snapshot] = await db.select().from(monthSnapshots).where(eq(monthSnapshots.monthId, monthId)).limit(1)
+  return snapshot
+}
+
+async function loadSnapshot(monthId: number) {
+  const snapshot = await findSnapshot(monthId)
+  if (snapshot) return snapshot
+
+  // Closed before snapshots existed, so it is saved the first time someone looks.
+  await db.insert(monthSnapshots).values({ monthId, balances: await calculateBalances(monthId) }).onConflictDoNothing()
+  return findSnapshot(monthId)
+}
+
+/** The only source of balances: every page reads from here. Closed months show what was saved, open ones are live. */
+export async function loadMonthBalances(monthId: number) {
+  const [month] = await db.select().from(months).where(and(eq(months.id, monthId), isNull(months.deletedAt))).limit(1)
+  if (!month) return null
+
+  const snapshot = month.closed ? await loadSnapshot(monthId) : undefined
+  const balances = snapshot?.balances ?? (await calculateBalances(monthId))
+  return { month, savedAt: snapshot?.savedAt.toISOString() ?? null, ...balances }
 }

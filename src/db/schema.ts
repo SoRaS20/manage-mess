@@ -3,6 +3,7 @@ import {
   boolean,
   date,
   integer,
+  jsonb,
   numeric,
   pgTable,
   serial,
@@ -11,6 +12,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
+import type { MonthBalances } from '../server/balance'
 
 type EntryStatus = 'pending' | 'approved' | 'rejected'
 
@@ -71,6 +73,17 @@ export const months = pgTable(
   },
   (t) => [uniqueIndex('mess_month_year_month_no_idx').on(t.year, t.monthNo).where(sql`${t.deletedAt} IS NULL`)],
 )
+
+// ── Month snapshots ────────────────────────────────────
+/** A closed month's balances, so later changes to members can't alter them. */
+export const monthSnapshots = pgTable('month_snapshot', {
+  monthId: integer('month_id')
+    .primaryKey()
+    .references(() => months.id, { onDelete: 'cascade' }),
+  balances: jsonb('balances').$type<MonthBalances>().notNull(),
+  savedAt: timestamp('saved_at').notNull().defaultNow(),
+  savedBy: integer('saved_by'),
+})
 
 // ── Meals ──────────────────────────────────────────────
 export const meals = pgTable(

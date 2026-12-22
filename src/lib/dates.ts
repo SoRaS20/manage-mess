@@ -23,6 +23,12 @@ export function formatDay(iso: string): string {
   return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}`
 }
 
+/** "22 December 2026", from a full timestamp. */
+export function formatFullDate(timestamp: string): string {
+  const d = new Date(timestamp)
+  return `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'long' })} ${d.getFullYear()}`
+}
+
 /** "Today", "Yesterday", "Tomorrow", or the day itself. */
 export function formatRelativeDay(iso: string): string {
   const today = todayISO()

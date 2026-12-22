@@ -106,3 +106,6 @@ export function calculateMonth(activity: MemberActivity[], expenses: { regular: 
     totals,
   }
 }
+
+/** Saved as is when a month closes, so removing or renaming a field also affects months already saved. */
+export type MonthBalances = ReturnType<typeof calculateMonth>

@@ -32,7 +32,7 @@ Listed in recommended order.
 | 9 | Check session and role on the server for every function, use httpOnly cookies, validate input with Zod | `src/server/middleware.ts`, `src/server/session.ts`, `src/server/validation.ts`, all of `src/server/` | Done |
 | 9b | Account and entry follow-ups: admin password reset, login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
-| 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/db/schema.ts` | |
+| 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
 | 12 | Enter meals with one tap each; fill a day for everyone or copy the previous day | `src/server/meals.ts`, `src/routes/meals.tsx`, `src/components/meal-row.tsx` | Done |
 | 13 | Copy rents and final balances, credits included, from last month | `src/components/member-amounts-form.tsx`, `src/server/entries.ts` | Done, as buttons in the Add form instead of a wizard |
 | 14 | One list of everything waiting for approval | `src/routes/index.tsx` | Done, on Home instead of a separate page |
@@ -93,6 +93,11 @@ Decided December 2026: one figure covers food, bills and rent together.
 - Meal cost is the member's meals × (total bazar ÷ total meals).
 - Billable and regular expenses are both split equally between active members and anyone who left but ate that month.
 - Only approved meals, bazar and expenses count.
+- Closing a month saves its balances in `month_snapshot`. A closed month always shows what was saved, even if members change later.
+- A month can't close while entries are waiting. Reopening it discards the saved balances and works them out again.
+- Months closed before this existed are saved the first time someone opens them.
+
+A database without the `month_snapshot` table needs `node scripts/migrate-month-snapshots.mjs` before this version is deployed.
 
 Example: 2,400 in meals, a 500 expense share, 3,000 rent and a 3,500 deposit leaves 2,400 owed.
 

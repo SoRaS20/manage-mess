@@ -15,6 +15,7 @@ async function dropTables() {
   try {
     console.log('[drop-tables] Dropping all tables...')
     await pool.query(`
+      DROP TABLE IF EXISTS month_snapshot CASCADE;
       DROP TABLE IF EXISTS rent CASCADE;
       DROP TABLE IF EXISTS deposit CASCADE;
       DROP TABLE IF EXISTS expense CASCADE;

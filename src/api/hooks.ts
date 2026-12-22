@@ -49,6 +49,22 @@ export function useMonthlyReport(monthId: number) {
   return useQuery(reportQuery(monthId))
 }
 
+/** Everything in a month that still needs approving or rejecting. */
+export function useWaiting(monthId: number) {
+  const meals = useMeals(monthId)
+  const ledger = useLedger(monthId)
+  const waitingMeals = (meals.data ?? []).filter((m) => m.status === 'pending').sort((a, b) => a.recordDate.localeCompare(b.recordDate))
+  const waitingMoney = (ledger.data ?? []).filter((e) => e.status === 'pending')
+  return {
+    meals: waitingMeals,
+    money: waitingMoney,
+    count: waitingMeals.length + waitingMoney.length,
+    isPending: meals.isPending || ledger.isPending,
+    isLoadingError: meals.isLoadingError || ledger.isLoadingError,
+    refetch: () => Promise.all([meals.refetch(), ledger.refetch()]),
+  }
+}
+
 // ── Mutations ──────────────────────────────────────────
 
 /** Runs a change, says what happened, and refreshes whatever it affected. */

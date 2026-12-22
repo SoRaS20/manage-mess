@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '../db'
-import type { bazar, deposits, expenses, meals, previousBalances, rents } from '../db/schema'
+import { bazar, expenses, meals } from '../db/schema'
+import type { deposits, previousBalances, rents } from '../db/schema'
 import type { SessionUser } from './session'
 import { assertCanManageMonth } from './utils'
 
@@ -36,6 +37,14 @@ export async function softDeleteEntry(user: SessionUser, table: EntryTable, id: 
   await assertCanManageEntry(user, table, id)
   await db.update(table).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(table.id, id))
   return { success: true }
+}
+
+/** How many of the month's entries nobody has approved or rejected yet. */
+export async function countWaiting(monthId: number): Promise<number> {
+  const counts = await Promise.all(
+    [meals, bazar, expenses].map((table) => db.$count(table, and(eq(table.monthId, monthId), eq(table.status, 'pending'), isNull(table.deletedAt)))),
+  )
+  return counts.reduce((sum, count) => sum + count, 0)
 }
 
 export type MemberAmount = { memberId: number; amount: number | null }

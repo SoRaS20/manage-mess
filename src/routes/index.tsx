@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { useApproveAllMeals, useLedger, useMeals, useMembers, useMonthlyReport } from '@/api/hooks'
+import { useApproveAllMeals, useLedger, useMeals, useMembers, useMonthlyReport, useWaiting } from '@/api/hooks'
 import type { Month, MonthlyReport } from '@/api/types'
 import { MealRow } from '@/components/meal-row'
 import { MonthGate } from '@/components/month-gate'
@@ -128,18 +128,11 @@ const WAITING_PREVIEW = 5
 
 /** Everything the manager has to decide, in one place. */
 function Waiting({ month }: { month: Month }) {
-  const meals = useMeals(month.id)
-  const ledger = useLedger(month.id)
+  const { meals: waitingMeals, money: waitingMoney, count: total, isLoadingError, refetch } = useWaiting(month.id)
   const approveAll = useApproveAllMeals(month.id)
   const [showAll, setShowAll] = useState(false)
 
-  const waitingMeals = (meals.data ?? []).filter((m) => m.status === 'pending').sort((a, b) => a.recordDate.localeCompare(b.recordDate))
-  const waitingMoney = (ledger.data ?? []).filter((e) => e.status === 'pending')
-  const total = waitingMeals.length + waitingMoney.length
-
-  if (meals.isLoadingError || ledger.isLoadingError) {
-    return <Section title="Waiting for you"><QueryError what="what's waiting" onRetry={() => Promise.all([meals.refetch(), ledger.refetch()])} /></Section>
-  }
+  if (isLoadingError) return <Section title="Waiting for you"><QueryError what="what's waiting" onRetry={refetch} /></Section>
   if (!total) return null
 
   const shownMoney = showAll ? waitingMoney : waitingMoney.slice(0, WAITING_PREVIEW)

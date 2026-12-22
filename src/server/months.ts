@@ -2,8 +2,11 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
-import { months, members } from '../db/schema'
+import { members, months, monthSnapshots } from '../db/schema'
+import { countWaiting } from './entries'
 import { requireAdmin, requireUser } from './middleware'
+import { calculateBalances } from './month-balances'
+import { assertMonthOpen } from './utils'
 import { id, idInput, input } from './validation'
 
 const year = z.number().int().min(2000, 'Year must be 2000-2100').max(2100, 'Year must be 2000-2100')
@@ -48,20 +51,36 @@ export const updateMonth = createServerFn({ method: 'POST' as const })
     return updated
   })
 
+/** Saves the balances and locks the month together, so a closed month always keeps its figures. */
 export const closeMonth = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(idInput)
   .handler(async ({ data, context }) => {
-    const [updated] = await db.update(months).set({ closed: true, updatedBy: context.user.id }).where(eq(months.id, data.id)).returning()
-    return updated
+    await assertMonthOpen(data.id)
+    const waiting = await countWaiting(data.id)
+    if (waiting > 0) throw new Error(`${waiting} ${waiting === 1 ? 'entry is' : 'entries are'} still waiting. Approve or reject them before closing the month.`)
+
+    const snapshot = { balances: await calculateBalances(data.id), savedAt: new Date(), savedBy: context.user.id }
+    return db.transaction(async (tx) => {
+      await tx
+        .insert(monthSnapshots)
+        .values({ monthId: data.id, ...snapshot })
+        .onConflictDoUpdate({ target: monthSnapshots.monthId, set: snapshot })
+      const [updated] = await tx.update(months).set({ closed: true, updatedBy: context.user.id }).where(eq(months.id, data.id)).returning()
+      return updated
+    })
   })
 
+/** Drops the saved balances, so the month is worked out live again. */
 export const reopenMonth = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(idInput)
   .handler(async ({ data, context }) => {
-    const [updated] = await db.update(months).set({ closed: false, updatedBy: context.user.id }).where(eq(months.id, data.id)).returning()
-    return updated
+    return db.transaction(async (tx) => {
+      await tx.delete(monthSnapshots).where(eq(monthSnapshots.monthId, data.id))
+      const [updated] = await tx.update(months).set({ closed: false, updatedBy: context.user.id }).where(eq(months.id, data.id)).returning()
+      return updated
+    })
   })
 
 export const setManager = createServerFn({ method: 'POST' as const })

@@ -4,7 +4,7 @@ import { Lock, LockOpen, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useCreateMonth, useDeleteMonth, useMembers, useSetManager, useSetMonthClosed, useUpdateMonth } from '@/api/hooks'
+import { useCreateMonth, useDeleteMonth, useMembers, useSetManager, useSetMonthClosed, useUpdateMonth, useWaiting } from '@/api/hooks'
 import type { Month } from '@/api/types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Choice, DialogForm, Field } from '@/components/form'
@@ -22,7 +22,7 @@ export const Route = createFileRoute('/months')({
   component: MonthsPage,
 })
 
-type MonthAction = { kind: 'new' } | { kind: 'edit' | 'manager' | 'close' | 'delete'; month: Month }
+type MonthAction = { kind: 'new' } | { kind: 'edit' | 'manager' | 'close' | 'reopen' | 'delete'; month: Month }
 
 /** The month after the newest one, or the current month when starting out. */
 function nextMonth(months: Month[]): { year: number; monthNo: number } {
@@ -35,7 +35,7 @@ function MonthsPage() {
   const { months, isLoadingError, refetch } = useSelectedMonth()
   const isAdmin = useUser()?.role === 'ADMIN'
   const navigate = useNavigate()
-  const setClosed = useSetMonthClosed()
+  const reopen = useSetMonthClosed()
   const remove = useDeleteMonth()
   const [action, setAction] = useState<MonthAction | null>(null)
   const done = () => setAction(null)
@@ -61,7 +61,7 @@ function MonthsPage() {
           <ul>
             {sortMonths(months).map((month) => (
               <li key={month.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b px-4 py-4 last:border-0">
-                <button type="button" className="group min-w-0 flex-1 text-left" onClick={() => void navigate({ to: '/', search: { month: month.id } })}>
+                <button type="button" className="group min-w-full flex-1 text-left sm:min-w-0" onClick={() => void navigate({ to: '/', search: { month: month.id } })}>
                   <span className="flex items-center gap-2 font-semibold group-hover:underline">
                     {monthLabel(month)}
                     {month.closed ? <Lock aria-label="Closed" className="size-4 text-muted-foreground" /> : null}
@@ -71,7 +71,7 @@ function MonthsPage() {
                 {isAdmin ? (
                   <div className="flex flex-wrap gap-2">
                     {month.closed ? (
-                      <Button variant="outline" size="sm" disabled={setClosed.isPending} onClick={() => setClosed.mutate({ id: month.id, closed: false })}>
+                      <Button variant="outline" size="sm" onClick={() => setAction({ kind: 'reopen', month })}>
                         <LockOpen /> Reopen
                       </Button>
                     ) : (
@@ -107,15 +107,17 @@ function MonthsPage() {
         {target ? <ManagerPicker month={target} onDone={done} /> : null}
       </Dialog>
 
+      {target && action?.kind === 'close' ? <CloseMonthDialog month={target} onDone={done} /> : null}
+
       <ConfirmDialog
-        open={action?.kind === 'close'}
+        open={action?.kind === 'reopen'}
         onOpenChange={(open) => !open && done()}
-        title={target ? `Close ${monthLabel(target)}?` : ''}
-        description="Nobody can change it after that. Anything still waiting won't be counted, so approve or reject it first. You can reopen the month later."
-        confirmLabel="Close month"
-        submitting={setClosed.isPending}
+        title={target ? `Reopen ${monthLabel(target)}?` : ''}
+        description="Its saved balances will be worked out again with the members who are active now, so what people owe may change."
+        confirmLabel="Reopen month"
+        submitting={reopen.isPending}
         onConfirm={async () => {
-          if (target) await setClosed.mutateAsync({ id: target.id, closed: true })
+          if (target) await reopen.mutateAsync({ id: target.id, closed: false })
           done()
         }}
       />
@@ -134,6 +136,40 @@ function MonthsPage() {
         }}
       />
     </>
+  )
+}
+
+/** A month's figures are final once it closes, so everything has to be approved or rejected first. */
+function CloseMonthDialog({ month, onDone }: { month: Month; onDone: () => void }) {
+  const waiting = useWaiting(month.id)
+  const close = useSetMonthClosed()
+  const navigate = useNavigate()
+  const shared = { open: true, onOpenChange: (open: boolean) => !open && onDone() }
+
+  if (waiting.count > 0) {
+    return (
+      <ConfirmDialog
+        {...shared}
+        title={`${monthLabel(month)} isn't ready to close`}
+        description={`${waiting.count} ${waiting.count === 1 ? 'entry is' : 'entries are'} still waiting. Approve or reject ${waiting.count === 1 ? 'it' : 'them'} first, because the balances are final once the month closes.`}
+        confirmLabel="Review now"
+        onConfirm={() => void navigate({ to: '/', search: { month: month.id } })}
+      />
+    )
+  }
+
+  return (
+    <ConfirmDialog
+      {...shared}
+      title={`Close ${monthLabel(month)}?`}
+      description="This saves everyone's balance as final and locks the month. You can reopen it later."
+      confirmLabel="Close month"
+      submitting={close.isPending || waiting.isPending}
+      onConfirm={async () => {
+        await close.mutateAsync({ id: month.id, closed: true })
+        onDone()
+      }}
+    />
   )
 }
 
