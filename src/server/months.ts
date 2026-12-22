@@ -3,9 +3,11 @@ import { and, desc, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { months, monthSnapshots } from '../db/schema'
+import { monthLabel } from '../lib/format'
 import { countWaiting } from './entries'
 import { requireAdmin, requireUser } from './middleware'
 import { calculateBalances } from './month-balances'
+import { everyone, memberIs, notify } from './notify'
 import { assertMonthOpen, assertOwnMembers, findMonth } from './utils'
 import { id, idInput, input } from './validation'
 
@@ -56,7 +58,7 @@ export const closeMonth = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(idInput)
   .handler(async ({ data, context }) => {
-    await assertMonthOpen(context.user, data.id)
+    const month = await assertMonthOpen(context.user, data.id)
     const waiting = await countWaiting(data.id)
     if (waiting > 0) throw new Error(`${waiting} ${waiting === 1 ? 'entry is' : 'entries are'} still waiting. Approve or reject them before closing the month.`)
 
@@ -67,7 +69,7 @@ export const closeMonth = createServerFn({ method: 'POST' as const })
       savedAt: new Date(),
       savedBy: context.user.id,
     }
-    return db.transaction(async (tx) => {
+    const closed = await db.transaction(async (tx) => {
       await tx
         .insert(monthSnapshots)
         .values({ monthId: data.id, ...snapshot })
@@ -75,6 +77,8 @@ export const closeMonth = createServerFn({ method: 'POST' as const })
       const [updated] = await tx.update(months).set({ closed: true, updatedBy: context.user.id }).where(eq(months.id, data.id)).returning()
       return updated
     })
+    await notify(context.user, everyone, { body: `Closed ${monthLabel(month)}. Your final balance is ready.`, page: '/balances', monthId: month.id })
+    return closed
   })
 
 /** Drops the saved balances, so the month is worked out live again. */
@@ -82,21 +86,26 @@ export const reopenMonth = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(idInput)
   .handler(async ({ data, context }) => {
-    await findMonth(context.user, data.id)
-    return db.transaction(async (tx) => {
+    const month = await findMonth(context.user, data.id)
+    const reopened = await db.transaction(async (tx) => {
       await tx.delete(monthSnapshots).where(eq(monthSnapshots.monthId, data.id))
       const [updated] = await tx.update(months).set({ closed: false, updatedBy: context.user.id }).where(eq(months.id, data.id)).returning()
       return updated
     })
+    await notify(context.user, everyone, { body: `Reopened ${monthLabel(month)}, so its balances may change.`, page: '/balances', monthId: month.id })
+    return reopened
   })
 
 export const setManager = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(input(z.object({ monthId: id, memberId: id })))
   .handler(async ({ data, context }) => {
-    await findMonth(context.user, data.monthId)
+    const month = await findMonth(context.user, data.monthId)
     await assertOwnMembers(context.user, [data.memberId])
     const [updated] = await db.update(months).set({ managerId: data.memberId, updatedBy: context.user.id }).where(eq(months.id, data.monthId)).returning()
+    if (month.managerId !== data.memberId) {
+      await notify(context.user, memberIs(data.memberId), { body: `Made you the manager for ${monthLabel(month)}. You approve entries and record payments.`, page: '/', monthId: month.id })
+    }
     return updated
   })
 
@@ -104,7 +113,8 @@ export const deleteMonth = createServerFn({ method: 'POST' as const })
   .middleware([requireAdmin])
   .validator(idInput)
   .handler(async ({ data, context }) => {
-    await findMonth(context.user, data.id)
+    const month = await findMonth(context.user, data.id)
     await db.update(months).set({ deletedAt: new Date(), deletedBy: context.user.id }).where(eq(months.id, data.id))
+    await notify(context.user, everyone, { body: `Deleted ${monthLabel(month)} and everything in it.` })
     return { success: true }
   })

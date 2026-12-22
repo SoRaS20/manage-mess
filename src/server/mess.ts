@@ -5,9 +5,11 @@ import { db } from '../db'
 import { members, messes, months } from '../db/schema'
 import { monthOf, todayIn } from '../lib/dates'
 import { MESS_TYPE_KEYS, keepRemoved, messName, messSettings } from '../lib/mess-settings'
+import { compareRules, rulesChangedNotice } from '../lib/rules'
 import { createLogin } from './logins'
 import { requireAdmin } from './middleware'
 import { saveClosedMonths } from './month-balances'
+import { everyone, notify } from './notify'
 import { startSession } from './session'
 import { input, password, personName, username } from './validation'
 
@@ -57,5 +59,8 @@ export const updateMess = createServerFn({ method: 'POST' as const })
         updatedBy: user.id,
       })
       .where(eq(messes.id, user.mess.id))
+
+    const { changes, affectsCosts } = compareRules(before, settings)
+    if (changes.length > 0) await notify(user, everyone, { body: rulesChangedNotice(changes), topic: 'rules', needsConsent: affectsCosts })
     return { success: true }
   })

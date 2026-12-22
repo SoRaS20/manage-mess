@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db } from '../db'
 import { deposits } from '../db/schema'
 import { assertCanManageEntry, softDeleteEntry } from './entries'
+import { tellOwner, tellOwnerOfNewAmount } from './entry-notices'
 import { requireUser } from './middleware'
 import { assertCanManageMonth, assertOwnMembers } from './utils'
 import { amount, description, id, idInput, input, isoDate } from './validation'
@@ -30,6 +31,7 @@ export const createDeposit = createServerFn({ method: 'POST' as const })
         version: 0,
       })
       .returning()
+    await tellOwner(context.user, 'Recorded', 'deposit', created)
     return created
   })
 
@@ -38,7 +40,7 @@ export const updateDeposit = createServerFn({ method: 'POST' as const })
   .validator(input(depositFields.partial().extend({ id })))
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
-    await assertCanManageEntry(context.user, deposits, id)
+    const before = await assertCanManageEntry(context.user, deposits, id)
     if (fields.memberId !== undefined) await assertOwnMembers(context.user, [fields.memberId])
 
     const updateData: Record<string, unknown> = {}
@@ -49,6 +51,7 @@ export const updateDeposit = createServerFn({ method: 'POST' as const })
     updateData.updatedBy = context.user.id
 
     const [updated] = await db.update(deposits).set(updateData).where(eq(deposits.id, id)).returning()
+    await tellOwnerOfNewAmount(context.user, 'deposit', before, fields.amount)
     return updated
   })
 

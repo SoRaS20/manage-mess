@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db } from '../db'
 import { bazar } from '../db/schema'
 import { assertCanManageEntry, newEntryStatus, reviewEntry, softDeleteEntry } from './entries'
+import { tellManagers, tellOwnerOfNewAmount } from './entry-notices'
 import { requireUser } from './middleware'
 import { assertMonthOpen, assertOwnMembers } from './utils'
 import { amount, description, id, idInput, input, isoDate } from './validation'
@@ -28,6 +29,7 @@ export const createBazar = createServerFn({ method: 'POST' as const })
         createdBy: context.user.id,
       })
       .returning()
+    await tellManagers(context.user, month, 'bazar', created)
     return created
   })
 
@@ -36,7 +38,7 @@ export const updateBazar = createServerFn({ method: 'POST' as const })
   .validator(input(bazarFields.partial().extend({ id })))
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
-    await assertCanManageEntry(context.user, bazar, id)
+    const before = await assertCanManageEntry(context.user, bazar, id)
     if (fields.memberId !== undefined) await assertOwnMembers(context.user, [fields.memberId])
 
     const updateData: Record<string, unknown> = {}
@@ -47,6 +49,7 @@ export const updateBazar = createServerFn({ method: 'POST' as const })
     updateData.updatedBy = context.user.id
 
     const [updated] = await db.update(bazar).set(updateData).where(eq(bazar.id, id)).returning()
+    await tellOwnerOfNewAmount(context.user, 'bazar', before, fields.amount)
     return updated
   })
 

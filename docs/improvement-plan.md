@@ -34,6 +34,7 @@ Listed in recommended order.
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
 | 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
+| 11c | Notifications between admins and members, with notices people have to agree to | `src/server/notify.ts`, `src/server/entry-notices.ts`, `src/lib/rules.ts`, `src/routes/notifications.tsx`, `src/components/consent-dialog.tsx` | Done |
 | 12 | Enter meals with one tap each; fill a day for everyone or copy the previous day | `src/server/meals.ts`, `src/routes/meals.tsx`, `src/components/meal-row.tsx` | Done |
 | 13 | Copy rents and final balances, credits included, from last month | `src/components/member-amounts-form.tsx`, `src/server/entries.ts` | Done, as buttons in the Add form instead of a wizard |
 | 14 | One list of everything waiting for approval | `src/routes/index.tsx` | Done, on Home instead of a separate page |
@@ -99,6 +100,18 @@ One installation holds any number of messes. Users, members and months belong to
 **Starting with an empty database:** run `pnpm db:push` to create the tables, then open `/start`.
 
 **Upgrading an existing database:** run `node scripts/migrate-multi-mess.mjs "Name of your mess"` before deploying. It moves everything into the first mess, with the rules the app used to have built in, and also adds `month_snapshot`.
+
+## Notifications and agreement
+
+Notices appear under the bell, which checks for new ones every minute while the app is open. Nothing is sent by email, SMS or push. Only people with a login get them, and nobody is told about their own actions.
+
+- **Managers and admins hear about** bazar, bills and meals waiting for approval. A member's meal changes make one notice until it is read.
+- **Members hear about** entries approved, rejected, changed or deleted, deposits, rent, months closing or reopening, and changes to their role or password. Approved meals stay quiet.
+- **Messages:** admins write to everyone or one person. Members write to the admins.
+- **Agreement:** a notice can ask people to read and agree. It opens over the app until they answer. New members get the mess's rules this way, and everyone does when a setting changes how costs are shared (`compareRules`). A "no" is reported to the admins but doesn't undo the change.
+- **"I understand" step:** closing, reopening or deleting a month, making someone an admin, and settings that change what people owe. Use `acknowledge` on `ConfirmDialog`.
+
+`notify` runs after a change is saved and never fails it. Run `pnpm db:push` before deploying, to add the `notice` and `notification` tables.
 
 ## How the final amount is worked out
 

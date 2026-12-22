@@ -3,8 +3,10 @@ import { and, eq, asc, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { members, users } from '../db/schema'
+import { welcomeNotice } from '../lib/rules'
 import { createLogin, setPassword } from './logins'
 import { requireAdmin, requireUser } from './middleware'
+import { notify, userIs } from './notify'
 import type { SessionUser } from './session'
 import { id, idInput, input, isoDate, password, personName } from './validation'
 
@@ -19,6 +21,10 @@ const loginFields = { createAppUser: z.boolean().optional(), username: z.string(
 
 const createMemberLogin = (admin: SessionUser, login: { username?: string; password?: string }) =>
   createLogin({ username: login.username ?? '', password: login.password ?? '', messId: admin.mess.id, role: 'MEMBER', createdBy: admin.id })
+
+/** New members see how the mess works, and agree to it, the first time they sign in. */
+const welcome = (admin: SessionUser, userId: number) =>
+  notify(admin, userIs(userId), { body: welcomeNotice(admin.mess.name, admin.mess.settings), topic: 'rules', needsConsent: true })
 
 /** Matches a member only if they belong to the user's own mess. */
 const ownMember = (user: SessionUser, memberId: number) => and(eq(members.id, memberId), eq(members.messId, user.mess.id), isNull(members.deletedAt))
@@ -58,6 +64,7 @@ export const createMember = createServerFn({ method: 'POST' as const })
       })
       .returning()
 
+    if (userId !== null) await welcome(context.user, userId)
     return member
   })
 
@@ -93,6 +100,7 @@ export const updateMember = createServerFn({ method: 'POST' as const })
       .set({ ...fields, ...(phone !== undefined && { phone: phone || null }), userId, updatedBy: context.user.id })
       .where(eq(members.id, id))
       .returning()
+    if (userId !== undefined) await welcome(context.user, userId)
     return updated
   })
 
@@ -114,6 +122,9 @@ export const setMemberAdmin = createServerFn({ method: 'POST' as const })
     if (!userId) throw new Error('This member needs a login first.')
     if (userId === context.user.id) throw new Error("You can't change your own role.")
     await db.update(users).set({ role: data.admin ? 'ADMIN' : 'MEMBER', updatedBy: context.user.id }).where(eq(users.id, userId))
+    await notify(context.user, userIs(userId), {
+      body: data.admin ? 'Made you an admin. You can now change settings, members and months.' : 'Removed you as an admin. You can still use everything a member can.',
+    })
     return { success: true }
   })
 
@@ -126,6 +137,7 @@ export const resetMemberPassword = createServerFn({ method: 'POST' as const })
     if (!userId) throw new Error('This member needs a login first.')
     if (userId === context.user.id) throw new Error('Change your own password in Account.')
     await setPassword({ userId, password: data.password, updatedBy: context.user.id })
+    await notify(context.user, userIs(userId), { body: 'Reset your password. Choose your own in Account.', page: '/account' })
     return { success: true }
   })
 

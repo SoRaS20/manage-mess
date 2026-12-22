@@ -66,6 +66,19 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   )
 }
 
+/** A box to tick, such as "I understand". */
+export function Acknowledge({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border bg-card px-4 py-3 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+      <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <span className="block font-medium">{label}</span>
+        {hint ? <span className="mt-0.5 block text-sm text-muted-foreground">{hint}</span> : null}
+      </span>
+    </label>
+  )
+}
+
 /** One choice from a few, all visible at once so nobody has to open a menu. */
 export function Choice<T extends string | number>({
   label,

@@ -18,6 +18,7 @@ import { Route as MealsRouteImport } from './routes/meals'
 import { Route as MembersRouteImport } from './routes/members'
 import { Route as MoneyRouteImport } from './routes/money'
 import { Route as MonthsRouteImport } from './routes/months'
+import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -69,6 +70,11 @@ const MonthsRoute = MonthsRouteImport.update({
   path: '/months',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -105,6 +111,7 @@ export interface FileRoutesByFullPath {
   '/members': typeof MembersRoute
   '/money': typeof MoneyRoute
   '/months': typeof MonthsRoute
+  '/notifications': typeof NotificationsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/members': typeof MembersRoute
   '/money': typeof MoneyRoute
   '/months': typeof MonthsRoute
+  '/notifications': typeof NotificationsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/members': typeof MembersRoute
   '/money': typeof MoneyRoute
   '/months': typeof MonthsRoute
+  '/notifications': typeof NotificationsRoute
   '/profile': typeof ProfileRoute
   '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/members'
     | '/money'
     | '/months'
+    | '/notifications'
     | '/profile'
     | '/reports'
     | '/settings'
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/members'
     | '/money'
     | '/months'
+    | '/notifications'
     | '/profile'
     | '/reports'
     | '/settings'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/members'
     | '/money'
     | '/months'
+    | '/notifications'
     | '/profile'
     | '/reports'
     | '/settings'
@@ -205,6 +217,7 @@ export interface RootRouteChildren {
   MembersRoute: typeof MembersRoute
   MoneyRoute: typeof MoneyRoute
   MonthsRoute: typeof MonthsRoute
+  NotificationsRoute: typeof NotificationsRoute
   ProfileRoute: typeof ProfileRoute
   ReportsRoute: typeof ReportsRoute
   SettingsRoute: typeof SettingsRoute
@@ -277,6 +290,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MonthsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -325,6 +345,7 @@ const rootRouteChildren: RootRouteChildren = {
   MembersRoute: MembersRoute,
   MoneyRoute: MoneyRoute,
   MonthsRoute: MonthsRoute,
+  NotificationsRoute: NotificationsRoute,
   ProfileRoute: ProfileRoute,
   ReportsRoute: ReportsRoute,
   SettingsRoute: SettingsRoute,

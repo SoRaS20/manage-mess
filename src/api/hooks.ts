@@ -8,6 +8,7 @@ import { getLedgerByMonth } from '@/server/ledger'
 import { approveMeal, approvePendingMeals, fillDayMeals, getMealsByMonth, rejectMeal, setMeal } from '@/server/meals'
 import { createMember, listMembers, resetMemberPassword, setMemberAdmin, toggleMemberActive, updateMember } from '@/server/members'
 import { closeMonth, createMonth, deleteMonth, listMonths, reopenMonth, setManager, updateMonth } from '@/server/months'
+import { answerNotice, listNotifications, listSentNotices, markNotificationsRead, messageAdmins, sendAnnouncement } from '@/server/notifications'
 import { setPreviousBalances } from '@/server/previousBalances'
 import { setRents } from '@/server/rents'
 import { getMonthlyReport } from '@/server/reports'
@@ -50,6 +51,17 @@ export function useLedger(monthId: number) {
 
 export function useMonthlyReport(monthId: number) {
   return useQuery(reportQuery(monthId))
+}
+
+const notificationsKey = ['notifications'] as const
+
+/** Checked every minute while the app is open, and again on returning to it. */
+export function useNotifications() {
+  return useQuery({ queryKey: notificationsKey, queryFn: () => listNotifications({ data: {} }), refetchInterval: 60_000, refetchOnWindowFocus: true })
+}
+
+export function useSentNotices() {
+  return useQuery({ queryKey: [...notificationsKey, 'sent'], queryFn: () => listSentNotices({ data: {} }), staleTime: 0 })
 }
 
 /** Everything in a month that still needs approving or rejecting. */
@@ -95,6 +107,34 @@ const refreshMonths = (queryClient: QueryClient) =>
 // A member's status changes how every month is split.
 const refreshMembers = (queryClient: QueryClient) =>
   Promise.all([queryClient.invalidateQueries({ queryKey: ['members'] }), queryClient.invalidateQueries({ queryKey: ['month'] })])
+
+// ── Notifications ──────────────────────────────────────
+
+const refreshNotifications = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: notificationsKey })
+
+/** Happens by itself when the list is seen, so it says nothing. */
+export function useMarkNotificationsRead() {
+  const queryClient = useQueryClient()
+  return useMutation({ mutationFn: () => markNotificationsRead(), onSuccess: () => refreshNotifications(queryClient) })
+}
+
+export function useAnswerNotice() {
+  return useAction({
+    run: (data: Parameters<typeof answerNotice>[0]['data']) => answerNotice({ data }),
+    success: (_output, { answer }) => (answer === 'agreed' ? 'Thanks, your agreement is saved' : 'Saved. The admins have been told.'),
+    refresh: refreshNotifications,
+  })
+}
+
+const sentTo = ({ count }: { count: number }) => `Sent to ${count} ${count === 1 ? 'person' : 'people'}`
+
+export function useSendAnnouncement() {
+  return useAction({ run: (data: Parameters<typeof sendAnnouncement>[0]['data']) => sendAnnouncement({ data }), success: sentTo, refresh: refreshNotifications })
+}
+
+export function useMessageAdmins() {
+  return useAction({ run: (data: { body: string }) => messageAdmins({ data }), success: 'Sent to the admins' })
+}
 
 // ── Meals ──────────────────────────────────────────────
 

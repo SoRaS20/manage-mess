@@ -216,7 +216,8 @@ function MemberStatus({ member }: { member: Member }) {
   const toggleActive = useToggleMemberActive()
   const update = useUpdateMember()
   const setAdmin = useSetMemberAdmin()
-  const [confirmBan, setConfirmBan] = useState(false)
+  const [confirming, setConfirming] = useState<'ban' | 'admin' | null>(null)
+  const closeConfirm = (open: boolean) => !open && setConfirming(null)
   const isMe = useUser()?.memberId === member.id
   const busy = toggleActive.isPending || update.isPending || setAdmin.isPending
 
@@ -239,21 +240,21 @@ function MemberStatus({ member }: { member: Member }) {
               {member.active ? 'Pause' : 'Make active'}
             </Button>
             {isMe ? null : (
-              <Button type="button" variant="destructive" className="flex-1" disabled={busy} onClick={() => setConfirmBan(true)}>
+              <Button type="button" variant="destructive" className="flex-1" disabled={busy} onClick={() => setConfirming('ban')}>
                 Ban
               </Button>
             )}
           </div>
           {member.user && !isMe ? (
-            <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => setAdmin.mutate({ id: member.id, admin: member.user?.role !== 'ADMIN' })}>
-              {member.user.role === 'ADMIN' ? 'Remove as admin' : 'Make admin (can change all settings)'}
+            <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => (member.user?.role === 'ADMIN' ? setAdmin.mutate({ id: member.id, admin: false }) : setConfirming('admin'))}>
+              {member.user.role === 'ADMIN' ? 'Remove as admin' : 'Make admin'}
             </Button>
           ) : null}
         </>
       )}
       <ConfirmDialog
-        open={confirmBan}
-        onOpenChange={setConfirmBan}
+        open={confirming === 'ban'}
+        onOpenChange={closeConfirm}
         title={`Ban ${member.name}?`}
         description="They will be signed out and paused. Their past records stay."
         confirmLabel="Ban"
@@ -261,8 +262,18 @@ function MemberStatus({ member }: { member: Member }) {
         submitting={update.isPending}
         onConfirm={async () => {
           await update.mutateAsync({ id: member.id, banned: true, active: false })
-          setConfirmBan(false)
+          setConfirming(null)
         }}
+      />
+      <ConfirmDialog
+        open={confirming === 'admin'}
+        onOpenChange={closeConfirm}
+        title={`Make ${member.name} an admin?`}
+        description="They can do everything you can: change settings, close or delete months, ban members and reset passwords, including yours."
+        acknowledge={`I trust ${member.name} with this`}
+        confirmLabel="Make admin"
+        submitting={setAdmin.isPending}
+        onConfirm={() => setAdmin.mutate({ id: member.id, admin: true }, { onSuccess: () => setConfirming(null) })}
       />
     </div>
   )

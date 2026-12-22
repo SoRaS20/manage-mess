@@ -7,6 +7,7 @@ import { FORBIDDEN } from '../lib/auth-messages'
 import { addDays, daysOf, todayIn } from '../lib/dates'
 import { activeOnly, usualMeals, type MealCounts } from '../lib/meals'
 import { reviewEntry, reviewFields } from './entries'
+import { tellManagers } from './entry-notices'
 import { requireUser } from './middleware'
 import type { SessionUser } from './session'
 import { assertCanManageMonth, assertMonthOpen, assertOwnMembers, canManage, findMonth } from './utils'
@@ -93,7 +94,9 @@ export const setMeal = createServerFn({ method: 'POST' as const })
     const month = await assertMonthOpen(context.user, data.monthId)
     await assertOwnMembers(context.user, [data.memberId])
     assertDateInMonth(month, data.recordDate)
-    return upsertMeal(context.user, mealStatusFor(context.user, month, data), { ...data, counts: checkCounts(context.user, data.counts) })
+    const saved = await upsertMeal(context.user, mealStatusFor(context.user, month, data), { ...data, counts: checkCounts(context.user, data.counts) })
+    await tellManagers(context.user, month, 'meals', saved)
+    return saved
   })
 
 export const approveMeal = createServerFn({ method: 'POST' as const })

@@ -30,6 +30,15 @@ export function formatFullDate(timestamp: string): string {
   return `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'long' })} ${d.getFullYear()}`
 }
 
+/** "Just now", "5 min ago", "3 h ago", then the date. From a full timestamp. */
+export function timeAgo(timestamp: string): string {
+  const minutes = Math.floor((Date.now() - Date.parse(timestamp)) / 60_000)
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`
+  return formatFullDate(timestamp)
+}
+
 /** "Today", "Yesterday", "Tomorrow", or the day itself. */
 export function formatRelativeDay(iso: string, today: string): string {
   if (iso === today) return 'Today'

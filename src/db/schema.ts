@@ -2,11 +2,13 @@ import {
   bigint,
   boolean,
   date,
+  index,
   integer,
   jsonb,
   numeric,
   pgTable,
   serial,
+  text,
   timestamp,
   uniqueIndex,
   varchar,
@@ -14,6 +16,7 @@ import {
 import { relations, sql } from 'drizzle-orm'
 import type { MealCounts } from '../lib/meals'
 import type { MealType, MessSettings, MessType } from '../lib/mess-settings'
+import type { NoticeAnswer, NoticePage, NoticeTopic } from '../lib/notices'
 import type { MonthBalances } from '../server/balance'
 
 const auditFields = {
@@ -104,6 +107,45 @@ export const monthSnapshots = pgTable('month_snapshot', {
   savedAt: timestamp('saved_at').notNull().defaultNow(),
   savedBy: integer('saved_by'),
 })
+
+// ── Notifications ──────────────────────────────────────
+/** Something people were told. Each person it went to has a row in `notification`. */
+export const notices = pgTable(
+  'notice',
+  {
+    id: serial('id').primaryKey(),
+    messId: integer('mess_id')
+      .notNull()
+      .references(() => messes.id),
+    body: text('body').notNull(),
+    page: varchar('page', { length: 20 }).$type<NoticePage>(),
+    monthId: integer('month_id').references(() => months.id, { onDelete: 'set null' }),
+    topic: varchar('topic', { length: 20 }).$type<NoticeTopic>(),
+    needsConsent: boolean('needs_consent').notNull().default(false),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('notice_mess_idx').on(t.messId)],
+)
+
+export const notifications = pgTable(
+  'notification',
+  {
+    id: serial('id').primaryKey(),
+    noticeId: integer('notice_id')
+      .notNull()
+      .references(() => notices.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    readAt: timestamp('read_at'),
+    answer: varchar('answer', { length: 10 }).$type<NoticeAnswer>(),
+    answeredAt: timestamp('answered_at'),
+  },
+  (t) => [index('notification_user_idx').on(t.userId), uniqueIndex('notification_notice_user_idx').on(t.noticeId, t.userId)],
+)
 
 // ── Meals ──────────────────────────────────────────────
 export const meals = pgTable(

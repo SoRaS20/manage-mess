@@ -116,7 +116,8 @@ function MonthsPage() {
         open={action?.kind === 'reopen'}
         onOpenChange={(open) => !open && done()}
         title={target ? `Reopen ${monthLabel(target)}?` : ''}
-        description="Its saved balances will be worked out again with the members who are active now, so what people owe may change."
+        description="Its saved balances will be worked out again with the members who are active now, so what people owe may change. Everyone will be told."
+        acknowledge="I understand that balances may change"
         confirmLabel="Reopen month"
         submitting={reopen.isPending}
         onConfirm={async () => {
@@ -129,7 +130,8 @@ function MonthsPage() {
         open={action?.kind === 'delete'}
         onOpenChange={(open) => !open && done()}
         title={target ? `Delete ${monthLabel(target)}?` : ''}
-        description="Its meals, bazar, bills, deposits and rent will no longer appear anywhere. You can't undo this here."
+        description="Its meals, bazar, bills, deposits and rent will no longer appear anywhere. You can't undo this here, and everyone will be told."
+        acknowledge="I understand that this can't be undone"
         confirmLabel="Delete month"
         destructive
         submitting={remove.isPending}
@@ -165,7 +167,8 @@ function CloseMonthDialog({ month, onDone }: { month: Month; onDone: () => void 
     <ConfirmDialog
       {...shared}
       title={`Close ${monthLabel(month)}?`}
-      description="This saves everyone's balance as final and locks the month. You can reopen it later."
+      description="This saves everyone's balance as final and locks the month, and tells everyone it's ready. You can reopen it later."
+      acknowledge="I understand that these balances become final"
       confirmLabel="Close month"
       submitting={close.isPending || waiting.isPending}
       onConfirm={async () => {

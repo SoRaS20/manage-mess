@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { CalendarRange, CircleUserRound, House, Lock, Plus, Scale, Settings, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
+import { ConsentPrompt } from '@/components/consent-dialog'
 import { EntrySheetProvider, useEntrySheet } from '@/components/entry-sheet'
 import { MonthSelect } from '@/components/month-select'
+import { NotificationBell } from '@/components/notification-bell'
 import { Button } from '@/components/ui/button'
 import { monthLabel } from '@/lib/format'
 import { useMess } from '@/lib/mess'
@@ -46,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
       <BottomBar />
+      <ConsentPrompt />
     </EntrySheetProvider>
   )
 }
@@ -56,9 +59,12 @@ function Sidebar() {
   const isAdmin = useUser()?.role === 'ADMIN'
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-4 border-r bg-card p-4 md:flex">
-      <p className="truncate px-3 pt-1 text-lg font-bold tracking-tight" title={mess.name}>
-        {mess.name}
-      </p>
+      <div className="flex items-center justify-between gap-2 pl-3">
+        <p className="truncate text-lg font-bold tracking-tight" title={mess.name}>
+          {mess.name}
+        </p>
+        <NotificationBell />
+      </div>
       <MonthPicker className="w-full" />
       <Button size="lg" onClick={() => openEntry()} disabled={!canAdd}>
         <Plus /> Add
@@ -103,9 +109,12 @@ function TopBar({ showsMonth }: { showsMonth: boolean }) {
           {mess.name}
         </Link>
       )}
-      <Link to="/account" aria-label="Account, members and months" className="-mr-1 flex size-11 items-center justify-center rounded-full">
-        <span className="flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">{user?.username.charAt(0).toUpperCase()}</span>
-      </Link>
+      <div className="-mr-1 flex shrink-0 items-center gap-1">
+        <NotificationBell />
+        <Link to="/account" aria-label="Account, members and months" className="flex size-11 items-center justify-center rounded-full">
+          <span className="flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">{user?.username.charAt(0).toUpperCase()}</span>
+        </Link>
+      </div>
     </header>
   )
 }

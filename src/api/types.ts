@@ -2,6 +2,7 @@ import type { getLedgerByMonth } from '@/server/ledger'
 import type { getMealsByMonth } from '@/server/meals'
 import type { listMembers } from '@/server/members'
 import type { listMonths } from '@/server/months'
+import type { listNotifications, listSentNotices } from '@/server/notifications'
 import type { getMonthlyReport } from '@/server/reports'
 
 // Taken from the server functions, so these can't drift from what they return.
@@ -14,6 +15,9 @@ export type LedgerEntry = Result<typeof getLedgerByMonth>[number]
 export type LedgerEntryType = LedgerEntry['type']
 export type MonthlyReport = Result<typeof getMonthlyReport>
 export type MemberBalance = MonthlyReport['members'][number]
+
+export type Notification = Result<typeof listNotifications>[number]
+export type SentNotice = Result<typeof listSentNotices>[number]
 
 export type ExpenseType = 'regular' | 'billable'
 
