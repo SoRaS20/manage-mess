@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, and, asc, isNull } from 'drizzle-orm'
 import { db } from '../db'
 import { meals, months } from '../db/schema'
-import { assertMonthOpen, eachDayOfMonth, dailyCount, isPastDateStr } from './utils'
+import { assertMonthOpen, canManageMonth, eachDayOfMonth, dailyCount, isPastDateStr } from './utils'
 
 export const getMealsByMonth = createServerFn({ method: 'GET' as const })
   .validator((data: { monthId: number }) => data)
@@ -70,13 +70,12 @@ export const createMeal = createServerFn({ method: 'POST' as const })
       dinnerCount: number
       status?: string
       userId?: number
-      userRole?: string
     }) => data,
   )
   .handler(async ({ data }) => {
     await assertMonthOpen(data.monthId)
 
-    if (data.userRole !== 'ADMIN' && data.userRole !== 'MANAGER' && isPastDateStr(data.recordDate)) {
+    if (isPastDateStr(data.recordDate) && !(await canManageMonth(data.userId, data.monthId))) {
       throw new Error('Cannot create meals for past dates.')
     }
 
@@ -122,7 +121,7 @@ export const createMeal = createServerFn({ method: 'POST' as const })
   })
 
 export const updateMealSlot = createServerFn({ method: 'POST' as const })
-  .validator((data: { mealId: number; slot: string; count: number; status?: string; userId?: number; userRole?: string }) => data)
+  .validator((data: { mealId: number; slot: string; count: number; status?: string; userId?: number }) => data)
   .handler(async ({ data }) => {
     const slot = data.slot.toLowerCase()
     if (slot !== 'breakfast' && slot !== 'lunch' && slot !== 'dinner') {
@@ -134,7 +133,7 @@ export const updateMealSlot = createServerFn({ method: 'POST' as const })
 
     await assertMonthOpen(meal.monthId)
 
-    if (data.userRole !== 'ADMIN' && data.userRole !== 'MANAGER' && isPastDateStr(meal.recordDate)) {
+    if (isPastDateStr(meal.recordDate) && !(await canManageMonth(data.userId, meal.monthId))) {
       throw new Error('Cannot edit meals for past dates.')
     }
 
@@ -193,7 +192,7 @@ export const updateMeal = createServerFn({ method: 'POST' as const })
   })
 
 export const approveMeal = createServerFn({ method: 'POST' as const })
-  .validator((data: { mealId: number; approvedBy: number; userId?: number }) => data)
+  .validator((data: { mealId: number; approvedBy: number | null; userId?: number }) => data)
   .handler(async ({ data }) => {
     const [meal] = await db.select().from(meals).where(eq(meals.id, data.mealId)).limit(1)
     if (!meal) throw new Error('Meal not found')
@@ -208,7 +207,7 @@ export const approveMeal = createServerFn({ method: 'POST' as const })
   })
 
 export const rejectMeal = createServerFn({ method: 'POST' as const })
-  .validator((data: { mealId: number; approvedBy: number; userId?: number }) => data)
+  .validator((data: { mealId: number; approvedBy: number | null; userId?: number }) => data)
   .handler(async ({ data }) => {
     const [meal] = await db.select().from(meals).where(eq(meals.id, data.mealId)).limit(1)
     if (!meal) throw new Error('Meal not found')

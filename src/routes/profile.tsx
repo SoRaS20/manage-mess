@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormDialog } from '@/components/form-dialog'
-import { StatCard } from '@/components/stat-card'
+import { QueryError } from '@/components/query-state'
 import { monthLabel, formatTaka, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -188,17 +188,19 @@ function SessionsCard() {
   const logout = useAuthStore((s) => s.logout)
   const [sessions, setSessions] = useState<Session[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [revokeTarget, setRevokeTarget] = useState<{ id: number; label: string } | null>(null)
   const [revokeAllTarget, setRevokeAllTarget] = useState(false)
 
   const fetchSessions = async () => {
     if (!token) return
     setLoading(true)
+    setFailed(false)
     try {
       const data = await listSessionsServerFn({ data: { token } })
       setSessions(data as Session[])
     } catch {
-      // silent
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -278,6 +280,8 @@ function SessionsCard() {
               <Skeleton key={i} className="h-16 w-full" />
             ))}
           </div>
+        ) : failed ? (
+          <QueryError what="your sessions" onRetry={fetchSessions} />
         ) : sessions.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">No active sessions.</p>
         ) : (
@@ -343,13 +347,15 @@ function SessionsCard() {
 
 function MyMonthReports() {
   const user = useAuthStore((s) => s.user)
-  const { data: months, isLoading: monthsLoading } = useMonths()
+  const { data: months, isLoading: monthsLoading, isLoadingError, refetch } = useMonths()
 
   const sorted = [...(months ?? [])].sort((a, b) => b.year - a.year || b.monthNo - a.monthNo)
 
   if (monthsLoading) {
     return <Skeleton className="h-64 w-full" />
   }
+
+  if (isLoadingError) return <QueryError what="your monthly reports" onRetry={refetch} />
 
   if (!sorted.length) {
     return (
@@ -374,7 +380,7 @@ function MyMonthReports() {
 }
 
 function MonthRow({ monthId, year, monthNo, memberId }: { monthId: number; year: number; monthNo: number; memberId: number | null }) {
-  const { data: report, isLoading } = useMonthlyReport(monthId)
+  const { data: report, isLoading, isLoadingError, refetch } = useMonthlyReport(monthId)
 
   if (isLoading) {
     return (
@@ -382,6 +388,14 @@ function MonthRow({ monthId, year, monthNo, memberId }: { monthId: number; year:
         <CardContent className="py-4">
           <Skeleton className="h-8 w-48" />
         </CardContent>
+      </Card>
+    )
+  }
+
+  if (isLoadingError && memberId) {
+    return (
+      <Card className="shadow-sm">
+        <QueryError what={`the ${monthLabel(year, monthNo)} report`} onRetry={refetch} />
       </Card>
     )
   }

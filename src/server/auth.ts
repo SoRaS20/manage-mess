@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, and, gt, lt, desc, ne, isNull } from 'drizzle-orm'
+import { eq, and, gt, lt, desc, ne, isNull, sql } from 'drizzle-orm'
 import bcrypt from 'bcryptjs'
 import { db } from '../db'
 import { users, members, sessions } from '../db/schema'
@@ -102,7 +102,13 @@ export const loginServerFn = createServerFn({ method: 'POST' as const })
       throw new Error('Username and password required')
     }
 
-    const [user] = await db.select().from(users).where(and(eq(users.username, data.username), isNull(users.deletedAt))).limit(1)
+    const username = data.username.trim()
+    const matches = await db
+      .select()
+      .from(users)
+      .where(and(sql`LOWER(${users.username}) = LOWER(${username})`, isNull(users.deletedAt)))
+    // Older accounts may differ only by case, so an exact match wins.
+    const user = matches.find((u) => u.username === username) ?? matches[0]
     if (!user) throw new Error('Invalid credentials')
 
     const valid = await bcrypt.compare(data.password, user.password)
@@ -249,15 +255,4 @@ export const cleanupExpiredSessionsFn = createServerFn({ method: 'POST' as const
     const now = new Date()
     await db.delete(sessions).where(lt(sessions.expiresAt, now))
     return { message: 'Expired sessions cleaned up' }
-  })
-
-export const createSeedAdminFn = createServerFn({ method: 'POST' as const })
-  .validator((data: { username: string; password: string }) => data)
-  .handler(async ({ data }) => {
-    const existing = await db.select().from(users).where(eq(users.username, data.username)).limit(1)
-    if (existing.length > 0) return { message: 'Admin already exists' }
-
-    const hash = await bcrypt.hash(data.password, 10)
-    await db.insert(users).values({ username: data.username, password: hash, role: 'ADMIN' })
-    return { message: 'Admin created' }
   })

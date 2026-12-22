@@ -88,7 +88,7 @@ export const updateBazar = createServerFn({ method: 'POST' as const })
   })
 
 export const approveBazar = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number; userId?: number }) => data)
+  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
   .handler(async ({ data }) => {
     const [existing] = await db.select().from(bazar).where(eq(bazar.id, data.id)).limit(1)
     if (!existing) throw new Error('Bazar entry not found')
@@ -103,7 +103,7 @@ export const approveBazar = createServerFn({ method: 'POST' as const })
   })
 
 export const rejectBazar = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number; userId?: number }) => data)
+  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
   .handler(async ({ data }) => {
     const [existing] = await db.select().from(bazar).where(eq(bazar.id, data.id)).limit(1)
     if (!existing) throw new Error('Bazar entry not found')

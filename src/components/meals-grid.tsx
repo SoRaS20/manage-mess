@@ -3,6 +3,7 @@ import { Loader2, Trash2 } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import { useMembers, useMeals, useUpdateMealSlot, useDeleteMeal, useCreateMeal, useApproveMeal, useRejectMeal } from '@/api/hooks'
 import type { Meal } from '@/api/types'
+import { QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -49,8 +50,8 @@ export function MealsGrid({
   const isManager = !isAdmin && user?.memberId !== null && user?.memberId !== undefined && user?.memberId === managerId
   const isManagerOrAdmin = isAdmin || isManager
 
-  const { data: meals, isLoading } = useMeals(monthId)
-  const { data: members } = useMembers()
+  const { data: meals, isLoading, isLoadingError: mealsError, refetch: refetchMeals } = useMeals(monthId)
+  const { data: members, isLoadingError: membersError, refetch: refetchMembers } = useMembers()
   const updateSlot = useUpdateMealSlot(monthId)
   const createMeal = useCreateMeal(monthId)
   const deleteMeal = useDeleteMeal(monthId)
@@ -106,14 +107,14 @@ export function MealsGrid({
 
   const handleApprove = (e: React.MouseEvent, meal: Meal) => {
     e.stopPropagation()
-    if (!isManagerOrAdmin || !user?.memberId) return
-    approveMeal.mutate({ mealId: meal.id, approvedBy: user.memberId })
+    if (!isManagerOrAdmin) return
+    approveMeal.mutate({ mealId: meal.id, approvedBy: user?.memberId ?? null })
   }
 
   const handleReject = (e: React.MouseEvent, meal: Meal) => {
     e.stopPropagation()
-    if (!isManagerOrAdmin || !user?.memberId) return
-    rejectMeal.mutate({ mealId: meal.id, approvedBy: user.memberId })
+    if (!isManagerOrAdmin) return
+    rejectMeal.mutate({ mealId: meal.id, approvedBy: user?.memberId ?? null })
   }
 
   const dayTotals = useMemo(() => {
@@ -172,7 +173,15 @@ export function MealsGrid({
         </div>
       </div>
 
-      {isLoading ? (
+      {mealsError || membersError ? (
+        <QueryError
+          what="the meal register"
+          onRetry={() => {
+            if (mealsError) void refetchMeals()
+            if (membersError) void refetchMembers()
+          }}
+        />
+      ) : isLoading ? (
         <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
           {Array.from({ length: 7 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-none border-b last:border-0" />)}
         </div>

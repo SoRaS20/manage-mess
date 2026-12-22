@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useLedger } from '@/api/hooks'
 import type { LedgerEntry, LedgerEntryType } from '@/api/types'
+import { QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -75,7 +76,7 @@ export function formatLoggedAt(createdAt?: string | null): string {
 }
 
 export function LedgerFeed({ monthId }: { monthId: number }) {
-  const { data, isLoading } = useLedger(monthId)
+  const { data, isLoading, isLoadingError, refetch } = useLedger(monthId)
 
   const totals = useMemo(() => {
     const t: Record<LedgerEntryType, number> = { bazar: 0, expense: 0, deposit: 0, rent: 0, previous_balance: 0 }
@@ -94,6 +95,8 @@ export function LedgerFeed({ monthId }: { monthId: number }) {
       </div>
     )
   }
+
+  if (isLoadingError) return <QueryError what="the money log" onRetry={refetch} />
 
   if (!data?.length) {
     return <p className="py-12 text-center text-sm text-muted-foreground">No money entries logged this month yet.</p>

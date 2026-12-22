@@ -3,12 +3,13 @@ import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-route
 import { zodValidator } from '@tanstack/zod-adapter'
 import { CalendarDays, Lock, LockOpen } from 'lucide-react'
 import { z } from 'zod'
-import { useCloseMonth, useMonth, useMembers, useMonthlyReport, useReopenMonth, useSetManager } from '@/api/hooks'
+import { useCloseMonth, useMonth, useMembers, useReopenMonth, useSetManager } from '@/api/hooks'
 import { useAuthStore } from '@/store/auth'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { MealsGrid } from '@/components/meals-grid'
 import { LedgerFeed } from '@/components/ledger-feed'
 import { BazarLedger, DepositsLedger, ExpensesLedger, PreviousBalancesLedger, RentsLedger } from '@/components/ledgers'
+import { QueryError } from '@/components/query-state'
 import { ReportsTab } from '@/components/reports-tab'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -58,8 +59,7 @@ function MonthDetailPage() {
     })
   }
 
-  const { data: month, isLoading } = useMonth(id)
-  const { data: report } = useMonthlyReport(id)
+  const { data: month, isLoading, isLoadingError, refetch } = useMonth(id)
   const { data: members } = useMembers()
 
   const closeMonth = useCloseMonth()
@@ -69,6 +69,7 @@ function MonthDetailPage() {
   const user = useAuthStore((s) => s.user)
   const isAdmin = user?.role === 'ADMIN'
 
+  const [closeConfirm, setCloseConfirm] = useState(false)
   const [managerConfirm, setManagerConfirm] = useState<{ memberId: number; currentManagerName: string | null } | null>(null)
 
   if (isLoading) {
@@ -80,15 +81,18 @@ function MonthDetailPage() {
     )
   }
 
+  if (isLoadingError) return <QueryError what="this month" onRetry={refetch} />
+
   if (!month) {
     return (
       <div className="py-16 text-center text-sm text-muted-foreground">
-        Month #{id} not found. It may have been deleted.
+        This month doesn't exist. It may have been deleted.
       </div>
     )
   }
 
   const closed = month.closed
+  const activeMemberCount = members?.filter((m) => m.active).length
 
   return (
     <div className="space-y-6">
@@ -98,7 +102,7 @@ function MonthDetailPage() {
             <CalendarDays className="size-5 text-muted-foreground" />
             <h1 className="text-2xl font-semibold">{monthLabel(month.year, month.monthNo)}</h1>
             {closed ? <Badge variant="destructive">Closed</Badge> : <Badge variant="secondary">Open</Badge>}
-            {report ? <Badge variant="outline">{report.summary.memberCount} members</Badge> : null}
+            {activeMemberCount !== undefined ? <Badge variant="outline">{activeMemberCount} members</Badge> : null}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             Manager:
@@ -135,7 +139,7 @@ function MonthDetailPage() {
         {isAdmin && (
           <Button
             variant={closed ? 'outline' : 'default'}
-            onClick={() => (closed ? reopenMonth.mutate(id) : closeMonth.mutate(id))}
+            onClick={() => (closed ? reopenMonth.mutate(id) : setCloseConfirm(true))}
             disabled={closeMonth.isPending || reopenMonth.isPending}
           >
             {closed ? (
@@ -154,7 +158,7 @@ function MonthDetailPage() {
       {closed ? (
         <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/50 dark:text-amber-300">
           <Lock className="size-4 flex-shrink-0" />
-          <p>This month is closed — all writes are blocked by the backend (422). Reopen it to edit records.</p>
+          <p>This month is closed, so its records can't be changed. {isAdmin ? 'Reopen it to make edits.' : 'Ask an admin to reopen it if something needs correcting.'}</p>
         </div>
       ) : null}
 
@@ -196,6 +200,20 @@ function MonthDetailPage() {
       </Tabs>
 
       <ConfirmDialog
+        open={closeConfirm}
+        onOpenChange={setCloseConfirm}
+        title={`Close ${monthLabel(month.year, month.monthNo)}?`}
+        description="Meals and money entries will be locked. Anything still pending won't count in the report, so approve or reject it first. You can reopen the month later."
+        confirmLabel="Close month"
+        confirmVariant="default"
+        submitting={closeMonth.isPending}
+        onConfirm={async () => {
+          await closeMonth.mutateAsync(id)
+          setCloseConfirm(false)
+        }}
+      />
+
+      <ConfirmDialog
         open={managerConfirm !== null}
         onOpenChange={(v) => !v && setManagerConfirm(null)}
         title={managerConfirm?.currentManagerName ? 'Change Manager' : 'Assign Manager'}
@@ -206,7 +224,8 @@ function MonthDetailPage() {
               : `Assign ${members?.find((m) => m.id === managerConfirm.memberId)?.name} as manager for ${monthLabel(month.year, month.monthNo)}?`
             : undefined
         }
-        confirmLabel="Confirm"
+        confirmLabel={managerConfirm?.currentManagerName ? 'Change manager' : 'Assign manager'}
+        confirmVariant="default"
         submitting={setManager.isPending}
         onConfirm={async () => {
           if (!managerConfirm) return

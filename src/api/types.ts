@@ -316,7 +316,8 @@ export type ExpensePayload = {
   category: ExpenseCategory
   expenseType: ExpenseType
   expenseDate: string
-  paidBy?: { id: number }
+  /** null clears the payer on update; undefined leaves it unchanged. */
+  paidBy?: { id: number } | null
 }
 
 export type DepositPayload = {

@@ -132,24 +132,42 @@ function Brand({ small = false }: { small?: boolean }) {
   )
 }
 
+const navLinkClass = 'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-all'
+
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const { pathname } = useLocation()
   const { data: months } = useMonths()
   const openMonth = months
     ?.filter((m) => !m.closed)
     ?.sort((a, b) => b.year - a.year || b.monthNo - a.monthNo)?.[0]
+  const onOpenMonth = !!openMonth && pathname === `/months/${openMonth.id}`
 
   return (
     <>
       {navItems.map((item) => {
-        const href = item.dynamic && openMonth ? `/months/${openMonth.id}` : item.to
+        if (item.dynamic && !openMonth) {
+          return (
+            <span
+              key={item.label}
+              aria-disabled="true"
+              title={months ? 'No open month' : undefined}
+              className={cn(navLinkClass, 'cursor-not-allowed opacity-50')}
+            >
+              <item.icon className="size-4" />
+              {item.label}
+            </span>
+          )
+        }
+
         return (
           <Link
             key={item.label}
-            to={href}
+            to={item.dynamic && openMonth ? `/months/${openMonth.id}` : item.to}
             onClick={onNavigate}
-            className="group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-all hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-sm"
+            className={cn(navLinkClass, 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-sm')}
             activeProps={{ className: 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm' }}
-            activeOptions={{ exact: item.end }}
+            // The open month belongs to "Member Entry", so "Months" only matches exactly there.
+            activeOptions={{ exact: item.end || (item.to === '/months' && onOpenMonth), includeSearch: false }}
           >
             <item.icon className="size-4 transition-colors group-hover:text-sidebar-accent-foreground" />
             {item.label}

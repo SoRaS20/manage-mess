@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { useMonths } from '@/api/hooks'
 import { LedgerFeed } from '@/components/ledger-feed'
 import { MonthSelect } from '@/components/month-select'
+import { QueryError } from '@/components/query-state'
 import { Skeleton } from '@/components/ui/skeleton'
 
 const ledgerSearchSchema = z.object({
@@ -20,7 +21,7 @@ function LedgerPage() {
   const location = useLocation()
   const monthId = (location.search as { monthId?: number })?.monthId
   const navigate = useNavigate()
-  const { data: months, isLoading } = useMonths()
+  const { data: months, isLoading, isLoadingError, refetch } = useMonths()
 
   if (isLoading) {
     return (
@@ -54,7 +55,13 @@ function LedgerPage() {
         />
       </div>
 
-      {activeMonth ? <LedgerFeed monthId={activeMonth} /> : <p className="py-12 text-center text-sm text-muted-foreground">No month selected.</p>}
+      {isLoadingError ? (
+        <QueryError what="your months" onRetry={refetch} />
+      ) : activeMonth ? (
+        <LedgerFeed monthId={activeMonth} />
+      ) : (
+        <p className="py-12 text-center text-sm text-muted-foreground">No months found. Create one under Months first.</p>
+      )}
     </div>
   )
 }

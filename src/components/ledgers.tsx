@@ -34,6 +34,7 @@ import {
 import type { Bazar, Deposit, Expense, ExpenseCategory, ExpenseType, Member, PreviousBalance, Rent } from '@/api/types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormDialog } from '@/components/form-dialog'
+import { QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -53,6 +54,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatDate, formatTaka, todayISO } from '@/lib/format'
+import { useResetOnOpen } from '@/lib/use-reset-on-open'
 import { cn } from '@/lib/utils'
 
 const EXPENSE_CATEGORIES: Array<{ value: ExpenseCategory; label: string }> = [
@@ -225,7 +227,7 @@ type BazarForm = z.infer<typeof bazarSchema>
 export function BazarLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
   const user = useAuthStore((s) => s.user)
   const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
-  const { data, isLoading } = useBazar(monthId)
+  const { data, isLoading, isLoadingError, refetch } = useBazar(monthId)
   const create = useCreateBazar(monthId)
   const update = useUpdateBazar(monthId)
   const remove = useDeleteBazar(monthId)
@@ -243,7 +245,9 @@ export function BazarLedger({ monthId, closed, managerId }: { monthId: number; c
       disabled={closed}
       count={data?.length}
     >
-      {isLoading ? (
+      {isLoadingError ? (
+        <QueryError what="bazar entries" onRetry={refetch} />
+      ) : isLoading ? (
         <LoadingRows />
       ) : !data?.length ? (
         <Empty text="No bazar entries this month." />
@@ -274,14 +278,14 @@ export function BazarLedger({ monthId, closed, managerId }: { monthId: number; c
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-1">
-                    {isManagerOrAdmin && !closed && row.status === 'pending' && user?.memberId && (
+                    {isManagerOrAdmin && !closed && row.status === 'pending' && (
                       <>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
                           className="size-7 text-green-600 hover:bg-green-50 hover:text-green-700"
-                          onClick={() => approveB.mutate({ id: row.id, approvedBy: user.memberId! })}
+                          onClick={() => approveB.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
                           title="Approve"
                         >
                           <Check className="size-3.5" />
@@ -291,7 +295,7 @@ export function BazarLedger({ monthId, closed, managerId }: { monthId: number; c
                           variant="ghost"
                           size="icon"
                           className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => rejectB.mutate({ id: row.id, approvedBy: user.memberId! })}
+                          onClick={() => rejectB.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
                           title="Reject"
                         >
                           <X className="size-3.5" />
@@ -322,7 +326,7 @@ export function BazarLedger({ monthId, closed, managerId }: { monthId: number; c
             member: { id: Number(values.memberId) },
             month: { id: monthId },
             amount: Number(values.amount),
-            description: values.description || undefined,
+            description: values.description ?? '',
             bazarDate: values.bazarDate,
             status: isManagerOrAdmin ? 'approved' : 'pending',
           }
@@ -377,6 +381,7 @@ function BazarDialog({
     resolver: zodResolver(bazarSchema),
     values: bazarFormValues(edit, userMemberId),
   })
+  useResetOnOpen(form.reset, open)
   return (
     <FormDialog
       open={open}
@@ -417,7 +422,7 @@ type ExpenseForm = z.infer<typeof expenseSchema>
 export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
   const user = useAuthStore((s) => s.user)
   const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
-  const { data, isLoading } = useExpenses(monthId)
+  const { data, isLoading, isLoadingError, refetch } = useExpenses(monthId)
   const create = useCreateExpense(monthId)
   const update = useUpdateExpense(monthId)
   const remove = useDeleteExpense(monthId)
@@ -435,7 +440,9 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
       disabled={closed}
       count={data?.length}
     >
-      {isLoading ? (
+      {isLoadingError ? (
+        <QueryError what="expenses" onRetry={refetch} />
+      ) : isLoading ? (
         <LoadingRows />
       ) : !data?.length ? (
         <Empty text="No expenses this month." />
@@ -476,14 +483,14 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-1">
-                    {isManagerOrAdmin && !closed && row.status === 'pending' && user?.memberId && (
+                    {isManagerOrAdmin && !closed && row.status === 'pending' && (
                       <>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
                           className="size-7 text-green-600 hover:bg-green-50 hover:text-green-700"
-                          onClick={() => approveE.mutate({ id: row.id, approvedBy: user.memberId! })}
+                          onClick={() => approveE.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
                           title="Approve"
                         >
                           <Check className="size-3.5" />
@@ -493,7 +500,7 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
                           variant="ghost"
                           size="icon"
                           className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => rejectE.mutate({ id: row.id, approvedBy: user.memberId! })}
+                          onClick={() => rejectE.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
                           title="Reject"
                         >
                           <X className="size-3.5" />
@@ -516,15 +523,15 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
         submitting={create.isPending || update.isPending}
         onOpenChange={(v) => setDialog((d) => ({ ...d, open: v }))}
         onSubmit={async (values, existing) => {
-          const paidById = values.paidById && values.paidById !== 'none' ? Number(values.paidById) : undefined
+          const paidById = values.paidById && values.paidById !== 'none' ? Number(values.paidById) : null
           const payload = {
             month: { id: monthId },
             amount: Number(values.amount),
-            description: values.description || undefined,
+            description: values.description ?? '',
             category: values.category,
             expenseType: values.expenseType,
             expenseDate: values.expenseDate,
-            paidBy: paidById ? { id: paidById } : undefined,
+            paidBy: paidById ? { id: paidById } : null,
             status: isManagerOrAdmin ? 'approved' : 'pending',
           }
           if (existing) {
@@ -578,6 +585,7 @@ function ExpenseDialog({
     resolver: zodResolver(expenseSchema),
     values: expenseFormValues(edit, userMemberId),
   })
+  useResetOnOpen(form.reset, open)
   const { data: members } = useMembers()
   return (
     <FormDialog
@@ -662,7 +670,7 @@ type DepositForm = z.infer<typeof depositSchema>
 export function DepositsLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
   const user = useAuthStore((s) => s.user)
   const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
-  const { data, isLoading } = useDeposits(monthId)
+  const { data, isLoading, isLoadingError, refetch } = useDeposits(monthId)
   const create = useCreateDeposit(monthId)
   const update = useUpdateDeposit(monthId)
   const remove = useDeleteDeposit(monthId)
@@ -678,7 +686,9 @@ export function DepositsLedger({ monthId, closed, managerId }: { monthId: number
       disabled={closed || !isManagerOrAdmin}
       count={data?.length}
     >
-      {isLoading ? (
+      {isLoadingError ? (
+        <QueryError what="deposits" onRetry={refetch} />
+      ) : isLoading ? (
         <LoadingRows />
       ) : !data?.length ? (
         <Empty text="No deposits this month." />
@@ -724,7 +734,7 @@ export function DepositsLedger({ monthId, closed, managerId }: { monthId: number
             month: { id: monthId },
             amount: Number(values.amount),
             depositDate: values.depositDate,
-            description: values.description || undefined,
+            description: values.description ?? '',
           }
           if (existing) await update.mutateAsync({ id: existing.id, data: payload })
           else await create.mutateAsync(payload)
@@ -774,6 +784,7 @@ function DepositDialog({
     resolver: zodResolver(depositSchema),
     values: depositFormValues(edit, userMemberId),
   })
+  useResetOnOpen(form.reset, open)
   return (
     <FormDialog
       open={open}
@@ -810,7 +821,7 @@ type RentForm = z.infer<typeof rentSchema>
 export function RentsLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
   const user = useAuthStore((s) => s.user)
   const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
-  const { data, isLoading } = useRents(monthId)
+  const { data, isLoading, isLoadingError, refetch } = useRents(monthId)
   const create = useCreateRent(monthId)
   const update = useUpdateRent(monthId)
   const remove = useDeleteRent(monthId)
@@ -826,7 +837,9 @@ export function RentsLedger({ monthId, closed, managerId }: { monthId: number; c
       disabled={closed || !isManagerOrAdmin}
       count={data?.length}
     >
-      {isLoading ? (
+      {isLoadingError ? (
+        <QueryError what="rents" onRetry={refetch} />
+      ) : isLoading ? (
         <LoadingRows />
       ) : !data?.length ? (
         <Empty text="No rents set this month." />
@@ -902,6 +915,7 @@ function RentDialog({
     resolver: zodResolver(rentSchema),
     values: edit ? { memberId: String(edit.memberId), amount: String(edit.amount) } : { memberId: '', amount: '' },
   })
+  useResetOnOpen(form.reset, open)
   return (
     <FormDialog
       open={open}
@@ -933,7 +947,7 @@ type PreviousBalanceForm = z.infer<typeof previousBalanceSchema>
 export function PreviousBalancesLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
   const user = useAuthStore((s) => s.user)
   const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
-  const { data, isLoading } = usePreviousBalances(monthId)
+  const { data, isLoading, isLoadingError, refetch } = usePreviousBalances(monthId)
   const create = useCreatePreviousBalance(monthId)
   const update = useUpdatePreviousBalance(monthId)
   const remove = useDeletePreviousBalance(monthId)
@@ -949,7 +963,9 @@ export function PreviousBalancesLedger({ monthId, closed, managerId }: { monthId
       disabled={closed || !isManagerOrAdmin}
       count={data?.length}
     >
-      {isLoading ? (
+      {isLoadingError ? (
+        <QueryError what="previous balances" onRetry={refetch} />
+      ) : isLoading ? (
         <LoadingRows />
       ) : !data?.length ? (
         <Empty text="No previous balances this month. Add dues carried forward per member." />
@@ -985,7 +1001,7 @@ export function PreviousBalancesLedger({ monthId, closed, managerId }: { monthId
         submitting={create.isPending || update.isPending}
         onOpenChange={(v) => setDialog((d) => ({ ...d, open: v }))}
         onSubmit={async (values, existing) => {
-          const payload = { member: { id: Number(values.memberId) }, month: { id: monthId }, amount: Number(values.amount), description: values.description || undefined }
+          const payload = { member: { id: Number(values.memberId) }, month: { id: monthId }, amount: Number(values.amount), description: values.description ?? '' }
           if (existing) await update.mutateAsync({ id: existing.id, data: payload })
           else await create.mutateAsync(payload)
           setDialog({ open: false, edit: null })
@@ -1027,6 +1043,7 @@ function PreviousBalanceDialog({
     resolver: zodResolver(previousBalanceSchema),
     values: edit ? { memberId: String(edit.memberId), amount: String(edit.amount), description: edit.description ?? '' } : { memberId: '', amount: '', description: '' },
   })
+  useResetOnOpen(form.reset, open)
   return (
     <FormDialog
       open={open}

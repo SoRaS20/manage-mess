@@ -78,7 +78,7 @@ export const updateExpense = createServerFn({ method: 'POST' as const })
       category?: string
       expenseType?: string
       expenseDate?: string
-      paidById?: number
+      paidById?: number | null
       userId?: number
     }) => data,
   )
@@ -102,7 +102,7 @@ export const updateExpense = createServerFn({ method: 'POST' as const })
   })
 
 export const approveExpense = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number; userId?: number }) => data)
+  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
   .handler(async ({ data }) => {
     const [existing] = await db.select().from(expenses).where(eq(expenses.id, data.id)).limit(1)
     if (!existing) throw new Error('Expense not found')
@@ -117,7 +117,7 @@ export const approveExpense = createServerFn({ method: 'POST' as const })
   })
 
 export const rejectExpense = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number; userId?: number }) => data)
+  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
   .handler(async ({ data }) => {
     const [existing] = await db.select().from(expenses).where(eq(expenses.id, data.id)).limit(1)
     if (!existing) throw new Error('Expense not found')

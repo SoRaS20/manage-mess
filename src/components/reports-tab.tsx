@@ -5,6 +5,7 @@ import {
   useMembers,
   useMonthlyReport,
 } from '@/api/hooks'
+import { QueryError } from '@/components/query-state'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Select,
@@ -28,12 +29,12 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 
 export function ReportsTab({ monthId }: { monthId: number }) {
-  const { data: report, isLoading } = useMonthlyReport(monthId)
+  const { data: report, isLoading, isLoadingError, refetch } = useMonthlyReport(monthId)
   const [date, setDate] = useState(todayISO())
   const [memberId, setMemberId] = useState<number | undefined>()
 
-  const { data: daily, isLoading: dailyLoading } = useDailyReport(monthId, date)
-  const { data: memberReport, isLoading: memberLoading } = useMemberReport(memberId, monthId)
+  const { data: daily, isLoading: dailyLoading, isLoadingError: dailyError, refetch: refetchDaily } = useDailyReport(monthId, date)
+  const { data: memberReport, isLoading: memberLoading, isLoadingError: memberError, refetch: refetchMember } = useMemberReport(memberId, monthId)
   const { data: members } = useMembers()
 
   if (isLoading) {
@@ -44,6 +45,8 @@ export function ReportsTab({ monthId }: { monthId: number }) {
       </div>
     )
   }
+
+  if (isLoadingError) return <QueryError what="this month's report" onRetry={refetch} />
 
   return (
     <div className="space-y-6">
@@ -148,6 +151,8 @@ export function ReportsTab({ monthId }: { monthId: number }) {
           <CardContent>
             {dailyLoading ? (
               <Skeleton className="h-28 w-full" />
+            ) : dailyError ? (
+              <QueryError what="the daily report" onRetry={refetchDaily} />
             ) : !daily ? (
               <p className="py-6 text-center text-sm text-muted-foreground">Pick a date.</p>
             ) : (
@@ -210,6 +215,8 @@ export function ReportsTab({ monthId }: { monthId: number }) {
           <CardContent>
             {memberLoading ? (
               <Skeleton className="h-28 w-full" />
+            ) : memberError ? (
+              <QueryError what="the member report" onRetry={refetchMember} />
             ) : !memberReport ? (
               <p className="py-6 text-center text-sm text-muted-foreground">Select a member.</p>
             ) : (

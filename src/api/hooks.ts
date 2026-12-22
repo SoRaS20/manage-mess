@@ -72,10 +72,6 @@ function useUserId(): number | undefined {
   return useAuthStore((s) => s.user?.id) ?? undefined
 }
 
-function useUserRole(): string | undefined {
-  return useAuthStore((s) => s.user?.role) ?? undefined
-}
-
 // ── Auth ───────────────────────────────────────────────
 export { loginServerFn }
 
@@ -169,10 +165,9 @@ function useApiMutation(options: { success: string; invalidate: () => void }) {
 export function useUpdateMealSlot(monthId: number) {
   const queryClient = useQueryClient()
   const userId = useUserId()
-  const userRole = useUserRole()
   return useMutation({
     mutationFn: ({ mealId, slot, count, status }: { mealId: number; slot: 'breakfast' | 'lunch' | 'dinner'; count: number; status?: string }) =>
-      updateMealSlot({ data: { mealId, slot, count, status, userId, userRole } }),
+      updateMealSlot({ data: { mealId, slot, count, status, userId } }),
     onMutate: async ({ mealId, slot, count }) => {
       await queryClient.cancelQueries({ queryKey: qk.meals(monthId) })
       const prev = queryClient.getQueryData<Meal[]>(qk.meals(monthId))
@@ -199,10 +194,9 @@ export function useUpdateMealSlot(monthId: number) {
 export function useCreateMeal(monthId: number) {
   const queryClient = useQueryClient()
   const userId = useUserId()
-  const userRole = useUserRole()
   return useMutation({
     mutationFn: (data: import('./types').MealPayload & { status?: string }) =>
-      createMeal({ data: { memberId: data.member.id, monthId: data.month.id, recordDate: data.recordDate, breakfastCount: data.breakfastCount, lunchCount: data.lunchCount, dinnerCount: data.dinnerCount, status: data.status, userId, userRole } }),
+      createMeal({ data: { memberId: data.member.id, monthId: data.month.id, recordDate: data.recordDate, breakfastCount: data.breakfastCount, lunchCount: data.lunchCount, dinnerCount: data.dinnerCount, status: data.status, userId } }),
     onSuccess: () => {
       invalidateMealForMonth(queryClient, monthId)
     },
@@ -360,7 +354,7 @@ export function useUpdateExpense(monthId: number) {
   const queryClient = useQueryClient()
   const userId = useUserId()
   const { onSuccess, onError } = useApiMutation({ success: 'Expense updated', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
-  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<ExpensePayload> }) => updateExpense({ data: { id, ...(data.amount !== undefined && { amount: data.amount }), description: data.description, category: data.category, expenseType: (data.expenseType as string | undefined), expenseDate: data.expenseDate, paidById: data.paidBy?.id, userId } }), onSuccess, onError })
+  return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<ExpensePayload> }) => updateExpense({ data: { id, ...(data.amount !== undefined && { amount: data.amount }), description: data.description, category: data.category, expenseType: (data.expenseType as string | undefined), expenseDate: data.expenseDate, paidById: data.paidBy === null ? null : data.paidBy?.id, userId } }), onSuccess, onError })
 }
 
 export function useDeleteExpense(monthId: number) {
@@ -439,7 +433,7 @@ export function useApproveMeal(monthId: number) {
   const queryClient = useQueryClient()
   const userId = useUserId()
   return useMutation({
-    mutationFn: ({ mealId, approvedBy }: { mealId: number; approvedBy: number }) =>
+    mutationFn: ({ mealId, approvedBy }: { mealId: number; approvedBy: number | null }) =>
       approveMeal({ data: { mealId, approvedBy, userId } }),
     onSuccess: () => {
       toast.success('Meal approved')
@@ -453,7 +447,7 @@ export function useRejectMeal(monthId: number) {
   const queryClient = useQueryClient()
   const userId = useUserId()
   return useMutation({
-    mutationFn: ({ mealId, approvedBy }: { mealId: number; approvedBy: number }) =>
+    mutationFn: ({ mealId, approvedBy }: { mealId: number; approvedBy: number | null }) =>
       rejectMeal({ data: { mealId, approvedBy, userId } }),
     onSuccess: () => {
       toast.success('Meal rejected')
@@ -468,7 +462,7 @@ export function useApproveBazar(monthId: number) {
   const userId = useUserId()
   const { onSuccess, onError } = useApiMutation({ success: 'Bazar approved', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.bazar(monthId)) })
   return useMutation({
-    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number }) =>
+    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number | null }) =>
       approveBazar({ data: { id, approvedBy, userId } }),
     onSuccess, onError,
   })
@@ -479,7 +473,7 @@ export function useRejectBazar(monthId: number) {
   const userId = useUserId()
   const { onSuccess, onError } = useApiMutation({ success: 'Bazar rejected', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.bazar(monthId)) })
   return useMutation({
-    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number }) =>
+    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number | null }) =>
       rejectBazar({ data: { id, approvedBy, userId } }),
     onSuccess, onError,
   })
@@ -490,7 +484,7 @@ export function useApproveExpense(monthId: number) {
   const userId = useUserId()
   const { onSuccess, onError } = useApiMutation({ success: 'Expense approved', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
   return useMutation({
-    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number }) =>
+    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number | null }) =>
       approveExpense({ data: { id, approvedBy, userId } }),
     onSuccess, onError,
   })
@@ -501,7 +495,7 @@ export function useRejectExpense(monthId: number) {
   const userId = useUserId()
   const { onSuccess, onError } = useApiMutation({ success: 'Expense rejected', invalidate: () => invalidateMoneyForMonth(queryClient, monthId, qk.expenses(monthId)) })
   return useMutation({
-    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number }) =>
+    mutationFn: ({ id, approvedBy }: { id: number; approvedBy: number | null }) =>
       rejectExpense({ data: { id, approvedBy, userId } }),
     onSuccess, onError,
   })

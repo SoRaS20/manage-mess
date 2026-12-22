@@ -16,6 +16,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Delete',
+  confirmVariant = 'destructive',
   submitting,
   onConfirm,
   children,
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   title: string
   description?: string
   confirmLabel?: string
+  confirmVariant?: 'default' | 'destructive'
   submitting?: boolean
   onConfirm: () => void
   children?: ReactNode
@@ -41,7 +43,7 @@ export function ConfirmDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={submitting}>
+          <Button variant={confirmVariant} onClick={onConfirm} disabled={submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : null}
             {confirmLabel}
           </Button>

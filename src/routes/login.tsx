@@ -84,11 +84,20 @@ function LoginPage() {
             )}
 
             <Field label="Username" error={form.formState.errors.username?.message}>
-              <Input {...form.register('username')} placeholder="admin" disabled={loading} className="h-11" />
+              <Input
+                {...form.register('username')}
+                placeholder="admin"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                disabled={loading}
+                className="h-11"
+              />
             </Field>
 
             <Field label="Password" error={form.formState.errors.password?.message}>
-              <Input type="password" {...form.register('password')} placeholder="••••••••" disabled={loading} className="h-11" />
+              <Input type="password" {...form.register('password')} autoComplete="current-password" placeholder="••••••••" disabled={loading} className="h-11" />
             </Field>
 
             <Button type="submit" className="h-11 w-full text-sm font-medium" disabled={loading}>

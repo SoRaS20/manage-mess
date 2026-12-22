@@ -14,6 +14,7 @@ import type { Member } from '@/api/types'
 import { useAuthStore } from '@/store/auth'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormDialog } from '@/components/form-dialog'
+import { QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,6 +29,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatDate, todayISO } from '@/lib/format'
+import { useResetOnOpen } from '@/lib/use-reset-on-open'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/members')({
@@ -73,7 +75,8 @@ function MemberDialog({
       ? { name: edit.name, phone: edit.phone ?? '', joinDate: edit.joinDate, createAppUser: false, username: '', password: '' }
       : { name: '', phone: '', joinDate: todayISO(), createAppUser: false, username: '', password: '' },
   })
-  
+  useResetOnOpen(form.reset, open)
+
   const createAppUser = form.watch('createAppUser')
 
   return (
@@ -135,7 +138,7 @@ function MemberDialog({
 }
 
 function MembersPage() {
-  const { data: members, isLoading } = useMembers()
+  const { data: members, isLoading, isLoadingError, refetch } = useMembers()
   const create = useCreateMember()
   const update = useUpdateMember()
   const toggleActive = useToggleMemberActive()
@@ -158,7 +161,7 @@ function MembersPage() {
         <div>
           <h1 className="text-2xl font-semibold">Members</h1>
           <p className="text-sm text-muted-foreground">
-            {members?.length ?? 0} total · {members?.filter((m) => m.active && !m.banned).length ?? 0} active
+            {members ? `${members.length} total · ${members.filter((m) => m.active && !m.banned).length} active` : 'Everyone in the mess, and their app access.'}
           </p>
         </div>
         {isAdmin && (
@@ -174,7 +177,9 @@ function MembersPage() {
           <CardDescription>Toggle the status switch to deactivate a member — meals stop generating for them.</CardDescription>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {isLoadingError ? (
+            <QueryError what="members" onRetry={refetch} />
+          ) : isLoading ? (
             <div className="space-y-2">
               {Array.from({ length: 4 }).map((_, i) => (
                 <Skeleton key={i} className="h-9 w-full" />
@@ -271,7 +276,7 @@ function MembersPage() {
         onSave={async (values, existing) => {
           const payload = { 
             name: values.name, 
-            phone: values.phone || undefined, 
+            phone: values.phone ?? '',
             joinDate: values.joinDate,
             createAppUser: values.createAppUser,
             username: values.username,
@@ -292,6 +297,8 @@ function MembersPage() {
             ? `"${banTarget.member.name}" will be banned. They will be deactivated and unable to generate meals, but their past records will be preserved.`
             : `"${banTarget?.member.name}" will be unbanned and can be reactivated.`
         }
+        confirmLabel={banTarget?.action === 'ban' ? 'Ban member' : 'Unban member'}
+        confirmVariant={banTarget?.action === 'ban' ? 'destructive' : 'default'}
         submitting={update.isPending}
         onConfirm={async () => {
           if (!banTarget) return

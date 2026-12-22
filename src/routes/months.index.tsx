@@ -18,6 +18,7 @@ import type { Month } from '@/api/types'
 import { useAuthStore } from '@/store/auth'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormDialog } from '@/components/form-dialog'
+import { QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -39,7 +40,8 @@ import {
 } from '@/components/ui/table'
 import { Input } from '@/components/ui/input'
 import { Lock, LockOpen, Pencil, Trash2 } from 'lucide-react'
-import { MONTH_NAMES, monthShort } from '@/lib/format'
+import { MONTH_NAMES, monthLabel, monthShort } from '@/lib/format'
+import { useResetOnOpen } from '@/lib/use-reset-on-open'
 
 export const Route = createFileRoute('/months/')({
   component: MonthsPage,
@@ -75,6 +77,7 @@ function MonthDialog({
       ? { year: String(edit.year), monthNo: String(edit.monthNo) }
       : { year: String(currentYear), monthNo: String(new Date().getMonth() + 1) },
   })
+  useResetOnOpen(form.reset, open)
 
   return (
     <FormDialog
@@ -121,12 +124,13 @@ function MonthDialog({
 }
 
 function MonthsPage() {
-  const { data: months, isLoading } = useMonths()
+  const { data: months, isLoading, isLoadingError, refetch } = useMonths()
   const { data: members } = useMembers()
   const user = useAuthStore((s) => s.user)
   const isAdmin = user?.role === 'ADMIN'
   const [dialog, setDialog] = useState<{ open: boolean; edit: Month | null }>({ open: false, edit: null })
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+  const [closeTarget, setCloseTarget] = useState<{ id: number; label: string } | null>(null)
   const [managerConfirm, setManagerConfirm] = useState<{ monthId: number; memberId: number; monthLabel: string; currentManagerName: string | null } | null>(null)
 
   const closeMonth = useCloseMonth()
@@ -139,11 +143,6 @@ function MonthsPage() {
     list.sort((a, b) => b.year - a.year || b.monthNo - a.monthNo)
     return list
   }, [months])
-
-  const toggleClose = async (monthId: number, closed: boolean) => {
-    if (closed) reopenMonth.mutate(monthId)
-    else closeMonth.mutate(monthId)
-  }
 
   return (
     <div className="space-y-6">
@@ -161,7 +160,9 @@ function MonthsPage() {
 
       <Card>
         <CardContent className="pt-6">
-          {isLoading ? (
+          {isLoadingError ? (
+            <QueryError what="months" onRetry={refetch} />
+          ) : isLoading ? (
             <div className="space-y-2">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-9 w-full" />
@@ -230,7 +231,7 @@ function MonthsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => toggleClose(m.id, m.closed)}
+                            onClick={() => (m.closed ? reopenMonth.mutate(m.id) : setCloseTarget({ id: m.id, label: monthLabel(m.year, m.monthNo) }))}
                             disabled={closeMonth.isPending || reopenMonth.isPending || setManager.isPending}
                           >
                             {m.closed ? (
@@ -276,6 +277,21 @@ function MonthsPage() {
       />
 
       <ConfirmDialog
+        open={closeTarget !== null}
+        onOpenChange={(v) => !v && setCloseTarget(null)}
+        title={`Close ${closeTarget?.label ?? 'month'}?`}
+        description="Meals and money entries will be locked. Anything still pending won't count in the report, so approve or reject it first. You can reopen the month later."
+        confirmLabel="Close month"
+        confirmVariant="default"
+        submitting={closeMonth.isPending}
+        onConfirm={async () => {
+          if (!closeTarget) return
+          await closeMonth.mutateAsync(closeTarget.id)
+          setCloseTarget(null)
+        }}
+      />
+
+      <ConfirmDialog
         open={managerConfirm !== null}
         onOpenChange={(v) => !v && setManagerConfirm(null)}
         title={managerConfirm?.currentManagerName ? 'Change Manager' : 'Assign Manager'}
@@ -286,7 +302,8 @@ function MonthsPage() {
               : `Assign ${members?.find((mb) => mb.id === managerConfirm.memberId)?.name} as manager for ${managerConfirm.monthLabel}?`
             : undefined
         }
-        confirmLabel="Confirm"
+        confirmLabel={managerConfirm?.currentManagerName ? 'Change manager' : 'Assign manager'}
+        confirmVariant="default"
         submitting={setManager.isPending}
         onConfirm={async () => {
           if (!managerConfirm) return

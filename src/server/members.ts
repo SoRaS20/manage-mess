@@ -115,6 +115,8 @@ export const updateMember = createServerFn({ method: 'POST' as const })
       }
     }
 
+    if (fields.phone !== undefined) (fields as { phone?: string | null }).phone = fields.phone.trim() || null
+
     const [updated] = await db.update(members).set({ ...fields, updatedBy: userId ?? null }).where(eq(members.id, id)).returning()
     if (!updated) throw new Error('Member not found')
     return updated
