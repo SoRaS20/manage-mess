@@ -1,6 +1,7 @@
 import type { getLedgerByMonth } from '@/server/ledger'
 import type { getMealsByMonth } from '@/server/meals'
 import type { listMembers } from '@/server/members'
+import type { listChats, listMessages } from '@/server/messages'
 import type { listMonths } from '@/server/months'
 import type { listNotifications, listSentNotices } from '@/server/notifications'
 import type { getMonthlyReport } from '@/server/reports'
@@ -18,6 +19,9 @@ export type MemberBalance = MonthlyReport['members'][number]
 
 export type Notification = Result<typeof listNotifications>[number]
 export type SentNotice = Result<typeof listSentNotices>[number]
+
+export type Chat = Result<typeof listChats>[number]
+export type Message = Result<typeof listMessages>['messages'][number]
 
 export type ExpenseType = 'regular' | 'billable'
 

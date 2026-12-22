@@ -1,7 +1,8 @@
-import { and, eq, exists, inArray, isNotNull, isNull, ne, not, or, type SQL } from 'drizzle-orm'
+import { and, eq, exists, inArray, isNull, ne, not, or, type SQL } from 'drizzle-orm'
 import { db } from '../db'
 import { members, notices, notifications, users } from '../db/schema'
 import type { NoticePage, NoticeTopic } from '../lib/notices'
+import { canSignIn, isAdmin, ownProfile } from './people'
 import type { SessionUser } from './session'
 
 type Notice = {
@@ -19,7 +20,7 @@ type Notice = {
 type Audience = SQL | undefined
 
 export const everyone: Audience = undefined
-export const admins = eq(users.role, 'ADMIN')
+export const admins: Audience = isAdmin
 export const managersOf = (month: { managerId: number | null }): Audience => (month.managerId === null ? admins : or(admins, eq(members.id, month.managerId)))
 export const memberIs = (...memberIds: number[]): Audience => inArray(members.id, memberIds)
 export const userIs = (userId: number): Audience => eq(users.id, userId)
@@ -47,14 +48,12 @@ export async function send(sender: SessionUser, audience: Audience, notice: Noti
   const recipients = await db
     .select({ id: users.id })
     .from(users)
-    .leftJoin(members, and(eq(members.userId, users.id), isNull(members.deletedAt)))
+    .leftJoin(members, ownProfile)
     .where(
       and(
         eq(users.messId, sender.mess.id),
         ne(users.id, sender.id),
-        isNull(users.deletedAt),
-        or(admins, isNotNull(members.id)),
-        or(isNull(members.banned), eq(members.banned, false)),
+        canSignIn,
         audience,
         notice.topic === 'meals' ? not(alreadyTold(sender, notice)) : undefined,
       ),

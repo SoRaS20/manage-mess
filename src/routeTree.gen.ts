@@ -16,6 +16,7 @@ import { Route as LedgerRouteImport } from './routes/ledger'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MealsRouteImport } from './routes/meals'
 import { Route as MembersRouteImport } from './routes/members'
+import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as MoneyRouteImport } from './routes/money'
 import { Route as MonthsRouteImport } from './routes/months'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -58,6 +59,11 @@ const MealsRoute = MealsRouteImport.update({
 const MembersRoute = MembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MessagesRoute = MessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MoneyRoute = MoneyRouteImport.update({
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/meals': typeof MealsRoute
   '/members': typeof MembersRoute
+  '/messages': typeof MessagesRoute
   '/money': typeof MoneyRoute
   '/months': typeof MonthsRoute
   '/notifications': typeof NotificationsRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/meals': typeof MealsRoute
   '/members': typeof MembersRoute
+  '/messages': typeof MessagesRoute
   '/money': typeof MoneyRoute
   '/months': typeof MonthsRoute
   '/notifications': typeof NotificationsRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/meals': typeof MealsRoute
   '/members': typeof MembersRoute
+  '/messages': typeof MessagesRoute
   '/money': typeof MoneyRoute
   '/months': typeof MonthsRoute
   '/notifications': typeof NotificationsRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/meals'
     | '/members'
+    | '/messages'
     | '/money'
     | '/months'
     | '/notifications'
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/meals'
     | '/members'
+    | '/messages'
     | '/money'
     | '/months'
     | '/notifications'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/meals'
     | '/members'
+    | '/messages'
     | '/money'
     | '/months'
     | '/notifications'
@@ -215,6 +227,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MealsRoute: typeof MealsRoute
   MembersRoute: typeof MembersRoute
+  MessagesRoute: typeof MessagesRoute
   MoneyRoute: typeof MoneyRoute
   MonthsRoute: typeof MonthsRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -274,6 +287,13 @@ declare module '@tanstack/react-router' {
       path: '/members'
       fullPath: '/members'
       preLoaderRoute: typeof MembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/messages': {
+      id: '/messages'
+      path: '/messages'
+      fullPath: '/messages'
+      preLoaderRoute: typeof MessagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/money': {
@@ -343,6 +363,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MealsRoute: MealsRoute,
   MembersRoute: MembersRoute,
+  MessagesRoute: MessagesRoute,
   MoneyRoute: MoneyRoute,
   MonthsRoute: MonthsRoute,
   NotificationsRoute: NotificationsRoute,

@@ -9,8 +9,14 @@ export function parseISO(iso: string): Date {
   return new Date(y, m - 1, d)
 }
 
+/** The day a moment falls on in a time zone. */
+export const dayIn = (timeZone: string, moment: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(moment)
+
 /** In components, use `useToday`. */
-export const todayIn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+export const todayIn = (timeZone: string) => dayIn(timeZone, new Date())
+
+/** "9:41 PM", from a full timestamp. */
+export const formatTime = (timestamp: string, timeZone: string) => new Date(timestamp).toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' })
 
 export function addDays(iso: string, days: number): string {
   const d = parseISO(iso)

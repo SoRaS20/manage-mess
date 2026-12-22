@@ -35,6 +35,7 @@ Listed in recommended order.
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
 | 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
 | 11c | Notifications between admins and members, with notices people have to agree to | `src/server/notify.ts`, `src/server/entry-notices.ts`, `src/lib/rules.ts`, `src/routes/notifications.tsx`, `src/components/consent-dialog.tsx` | Done |
+| 11d | Messages: one group chat for the mess, and private chats between any two people | `src/server/messages.ts`, `src/server/people.ts`, `src/lib/messages.ts`, `src/routes/messages.tsx` | Done |
 | 12 | Enter meals with one tap each; fill a day for everyone or copy the previous day | `src/server/meals.ts`, `src/routes/meals.tsx`, `src/components/meal-row.tsx` | Done |
 | 13 | Copy rents and final balances, credits included, from last month | `src/components/member-amounts-form.tsx`, `src/server/entries.ts` | Done, as buttons in the Add form instead of a wizard |
 | 14 | One list of everything waiting for approval | `src/routes/index.tsx` | Done, on Home instead of a separate page |
@@ -76,6 +77,8 @@ Redesigned December 2026 around the questions people open the app with.
 | Meals (`/meals`) | Who eats what on this day? |
 | Money (`/money`) | What was spent and paid? |
 | Balances (`/balances`) | Who owes what, and why? |
+| Messages (`/messages`) | What are people saying, to everyone or just to me? |
+| Notifications (`/notifications`) | What changed, and what do I need to agree to? |
 | Members, Months, Settings, Account | Set-up, used less often |
 | Start (`/start`) | Setting up a new mess, while signed out |
 
@@ -107,11 +110,23 @@ Notices appear under the bell, which checks for new ones every minute while the 
 
 - **Managers and admins hear about** bazar, bills and meals waiting for approval. A member's meal changes make one notice until it is read.
 - **Members hear about** entries approved, rejected, changed or deleted, deposits, rent, months closing or reopening, and changes to their role or password. Approved meals stay quiet.
-- **Messages:** admins write to everyone or one person. Members write to the admins.
+- **Notices people write:** admins write to everyone or one person. Members write to all the admins at once. Conversations belong in Messages.
 - **Agreement:** a notice can ask people to read and agree. It opens over the app until they answer. New members get the mess's rules this way, and everyone does when a setting changes how costs are shared (`compareRules`). A "no" is reported to the admins but doesn't undo the change.
 - **"I understand" step:** closing, reopening or deleting a month, making someone an admin, and settings that change what people owe. Use `acknowledge` on `ConfirmDialog`.
 
 `notify` runs after a change is saved and never fails it. Run `pnpm db:push` before deploying, to add the `notice` and `notification` tables.
+
+## Messages
+
+Every mess has one group chat, "Everyone", and each person can write privately to anyone else in the mess who has a login.
+
+- **Privacy:** only the two people in a private chat can read it in the app. Admins get no exception. Every read goes through `readableBy` in `src/server/messages.ts`, so new queries must use it too.
+- **Unread counts:** `chat_read` keeps the last message each person has read in each chat. New members can read older group messages, but those don't count as unread.
+- **People who leave:** the chat with a banned or removed person stays readable, but nobody can add to it.
+- **Delivery:** an open chat checks for new messages every 5 seconds, and the unread counts every 30. Nothing is sent outside the app.
+- **Not included:** smaller groups, pictures, and editing or deleting a message.
+
+Run `pnpm db:push` before deploying, to add the `message` and `chat_read` tables.
 
 ## How the final amount is worked out
 

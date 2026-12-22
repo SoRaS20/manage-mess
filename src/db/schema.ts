@@ -7,6 +7,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -145,6 +146,39 @@ export const notifications = pgTable(
     answeredAt: timestamp('answered_at'),
   },
   (t) => [index('notification_user_idx').on(t.userId), uniqueIndex('notification_notice_user_idx').on(t.noticeId, t.userId)],
+)
+
+// ── Messages ───────────────────────────────────────────
+/** Without a recipient, a message is for the whole mess. */
+export const messages = pgTable(
+  'message',
+  {
+    id: serial('id').primaryKey(),
+    messId: integer('mess_id')
+      .notNull()
+      .references(() => messes.id),
+    senderId: integer('sender_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    recipientId: integer('recipient_id').references(() => users.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('message_mess_idx').on(t.messId, t.id), index('message_sender_idx').on(t.senderId), index('message_recipient_idx').on(t.recipientId)],
+)
+
+/** How far each person has read in each of their chats. */
+export const chatReads = pgTable(
+  'chat_read',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The other person's user ID, or `GROUP_CHAT`, which is why this isn't a foreign key. */
+    chatId: integer('chat_id').notNull(),
+    lastReadId: integer('last_read_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.chatId] })],
 )
 
 // ── Meals ──────────────────────────────────────────────

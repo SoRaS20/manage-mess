@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { approveBazar, createBazar, deleteBazar, rejectBazar, updateBazar } from '@/server/bazar'
@@ -7,6 +7,7 @@ import { approveExpense, createExpense, deleteExpense, rejectExpense, updateExpe
 import { getLedgerByMonth } from '@/server/ledger'
 import { approveMeal, approvePendingMeals, fillDayMeals, getMealsByMonth, rejectMeal, setMeal } from '@/server/meals'
 import { createMember, listMembers, resetMemberPassword, setMemberAdmin, toggleMemberActive, updateMember } from '@/server/members'
+import { listChats, listMessages, markChatRead, sendMessage } from '@/server/messages'
 import { closeMonth, createMonth, deleteMonth, listMonths, reopenMonth, setManager, updateMonth } from '@/server/months'
 import { answerNotice, listNotifications, listSentNotices, markNotificationsRead, messageAdmins, sendAnnouncement } from '@/server/notifications'
 import { setPreviousBalances } from '@/server/previousBalances'
@@ -62,6 +63,27 @@ export function useNotifications() {
 
 export function useSentNotices() {
   return useQuery({ queryKey: [...notificationsKey, 'sent'], queryFn: () => listSentNotices({ data: {} }), staleTime: 0 })
+}
+
+const chatsKey = ['chats'] as const
+const chatKey = (chatId: number) => ['chat', chatId] as const
+
+/** Every chat with its latest message and unread count. Checked twice a minute while the app is open. */
+export function useChats() {
+  return useQuery({ queryKey: chatsKey, queryFn: () => listChats({ data: {} }), refetchInterval: 30_000, refetchOnWindowFocus: true })
+}
+
+/** An open chat, checked every few seconds. Earlier messages load a page at a time. */
+export function useChat(chatId: number) {
+  return useInfiniteQuery({
+    queryKey: chatKey(chatId),
+    queryFn: ({ pageParam }) => listMessages({ data: { chatId, before: pageParam } }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (page) => (page.hasEarlier ? page.messages.at(-1)?.id : undefined),
+    staleTime: 0,
+    refetchInterval: 5_000,
+    refetchOnWindowFocus: true,
+  })
 }
 
 /** Everything in a month that still needs approving or rejecting. */
@@ -134,6 +156,26 @@ export function useSendAnnouncement() {
 
 export function useMessageAdmins() {
   return useAction({ run: (data: { body: string }) => messageAdmins({ data }), success: 'Sent to the admins' })
+}
+
+// ── Messages ───────────────────────────────────────────
+// Sending and reading show in the chat itself, so neither needs a message of its own.
+
+export function useSendMessage(chatId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: string) => sendMessage({ data: { chatId, body } }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: chatKey(chatId) }), queryClient.invalidateQueries({ queryKey: chatsKey })]),
+    onError: (error: Error) => toast.error(error.message),
+  })
+}
+
+export function useMarkChatRead() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: Parameters<typeof markChatRead>[0]['data']) => markChatRead({ data }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chatsKey }),
+  })
 }
 
 // ── Meals ──────────────────────────────────────────────

@@ -6,13 +6,11 @@ import { members, notices, notifications, users } from '../db/schema'
 import { MAX_NOTICE_LENGTH } from '../lib/notices'
 import { requireAdmin, requireUser } from './middleware'
 import { admins, everyone, memberIs, notify, send } from './notify'
+import { ownProfile, personName } from './people'
 import { assertOwnMembers } from './utils'
 import { id, input } from './validation'
 
 const body = z.string().trim().min(2, 'Write a message').max(MAX_NOTICE_LENGTH, `Keep the message under ${MAX_NOTICE_LENGTH} characters`)
-
-/** People are shown by their member name. Admins without a profile have only a username. */
-const personName = sql<string>`COALESCE(${members.name}, ${users.username})`
 
 const RECEIVED_SHOWN = 50
 const SENT_SHOWN = 30
@@ -38,7 +36,7 @@ export const listNotifications = createServerFn({ method: 'GET' as const })
       .from(notifications)
       .innerJoin(notices, eq(notices.id, notifications.noticeId))
       .innerJoin(users, eq(users.id, notices.createdBy))
-      .leftJoin(members, and(eq(members.userId, users.id), isNull(members.deletedAt)))
+      .leftJoin(members, ownProfile)
       .where(eq(notifications.userId, context.user.id))
       // Anything still to be answered always makes the list, however old it is.
       .orderBy(sql`(${unanswered}) DESC`, desc(notifications.id))
@@ -118,7 +116,7 @@ export const listSentNotices = createServerFn({ method: 'GET' as const })
       .select({ noticeId: notifications.noticeId, id: notifications.id, name: personName, readAt: notifications.readAt, answer: notifications.answer, answeredAt: notifications.answeredAt })
       .from(notifications)
       .innerJoin(users, eq(users.id, notifications.userId))
-      .leftJoin(members, and(eq(members.userId, users.id), isNull(members.deletedAt)))
+      .leftJoin(members, ownProfile)
       .where(inArray(notifications.noticeId, sent.map((n) => n.id)))
       .orderBy(asc(personName))
 

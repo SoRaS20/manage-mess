@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { CalendarRange, CircleUserRound, House, Lock, Plus, Scale, Settings, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarRange, CircleUserRound, House, Lock, MessageCircle, Plus, Scale, Settings, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
+import { useChats, useNotifications } from '@/api/hooks'
+import { BadgeLink } from '@/components/badge-link'
 import { ConsentPrompt } from '@/components/consent-dialog'
 import { EntrySheetProvider, useEntrySheet } from '@/components/entry-sheet'
 import { MonthSelect } from '@/components/month-select'
-import { NotificationBell } from '@/components/notification-bell'
 import { Button } from '@/components/ui/button'
 import { monthLabel } from '@/lib/format'
+import { needsAttention } from '@/lib/notices'
 import { useMess } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { useUser } from '@/lib/session'
@@ -63,7 +65,7 @@ function Sidebar() {
         <p className="truncate text-lg font-bold tracking-tight" title={mess.name}>
           {mess.name}
         </p>
-        <NotificationBell />
+        <InboxLinks />
       </div>
       <MonthPicker className="w-full" />
       <Button size="lg" onClick={() => openEntry()} disabled={!canAdd}>
@@ -101,21 +103,32 @@ function TopBar({ showsMonth }: { showsMonth: boolean }) {
   const user = useUser()
   const mess = useMess()
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-card px-4 md:hidden">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-1 border-b bg-card px-4 md:hidden">
       {showsMonth ? (
-        <MonthPicker className="-ml-2 border-transparent text-base font-semibold" />
+        <MonthPicker className="-ml-2 min-w-0 border-transparent text-base font-semibold max-[360px]:text-sm" />
       ) : (
         <Link to="/" className="truncate font-bold tracking-tight">
           {mess.name}
         </Link>
       )}
-      <div className="-mr-1 flex shrink-0 items-center gap-1">
-        <NotificationBell />
+      <div className="-mr-1 flex shrink-0 items-center min-[360px]:gap-1">
+        <InboxLinks />
         <Link to="/account" aria-label="Account, members and months" className="flex size-11 items-center justify-center rounded-full">
           <span className="flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">{user?.username.charAt(0).toUpperCase()}</span>
         </Link>
       </div>
     </header>
+  )
+}
+
+function InboxLinks() {
+  const { data: chats = [] } = useChats()
+  const { data: notifications = [] } = useNotifications()
+  return (
+    <div className="flex shrink-0">
+      <BadgeLink to="/messages" label="Messages" icon={MessageCircle} count={chats.reduce((sum, chat) => sum + chat.unread, 0)} />
+      <BadgeLink to="/notifications" label="Notifications" icon={Bell} count={notifications.filter(needsAttention).length} />
+    </div>
   )
 }
 
