@@ -3,6 +3,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft, SendHorizontal, Users } from 'lucide-react'
 import { useChat, useChats, useMarkChatRead, useSendMessage } from '@/api/hooks'
 import type { Chat, Message } from '@/api/types'
+import { DeviceAlertsPrompt } from '@/components/device-alerts'
 import { Avatar, EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
@@ -35,6 +36,7 @@ function MessagesPage() {
     <div className="md:grid md:grid-cols-[18rem_minmax(0,1fr)] md:gap-6">
       <div className={cn(open && 'hidden md:block')}>
         <PageHeader title="Messages" />
+        <DeviceAlertsPrompt />
         <ChatList chats={chats} openId={open?.id} />
       </div>
       {open ? (

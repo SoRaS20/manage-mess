@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { Bell, CalendarRange, CircleUserRound, House, Lock, MessageCircle, Plus, Scale, Settings, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
-import { useChats, useNotifications } from '@/api/hooks'
+import { useChats, useDeviceAlerts, useNotifications } from '@/api/hooks'
 import { AlertSounds } from '@/components/alert-sounds'
 import { ConsentPrompt } from '@/components/consent-dialog'
 import { CountBadge, countLabel } from '@/components/count-badge'
@@ -60,6 +60,8 @@ function useNewCounts(): Partial<Record<NavItem['to'], number>> {
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const showsMonth = MAIN.some((item) => item.to === pathname)
+  // Checked whenever the app opens, so alerts carry on after signing in again.
+  useDeviceAlerts()
 
   return (
     <EntrySheetProvider>

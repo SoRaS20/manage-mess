@@ -15,7 +15,8 @@ import { setRents } from '@/server/rents'
 import { getMonthlyReport } from '@/server/reports'
 import { updateMess } from '@/server/mess'
 import type { MealCounts } from '@/lib/meals'
-import { forgetUser } from '@/lib/session'
+import { checkDeviceAlerts, clearChatAlert, turnOffDeviceAlerts, turnOnDeviceAlerts } from '@/lib/device-alerts'
+import { forgetUser, useUser } from '@/lib/session'
 import type { Meal, Member, MemberPayload, MoneyEntryInput } from './types'
 
 // ── Queries ────────────────────────────────────────────
@@ -84,6 +85,14 @@ export function useChat(chatId: number) {
     refetchInterval: 5_000,
     refetchOnWindowFocus: true,
   })
+}
+
+const deviceAlertsKey = ['device-alerts'] as const
+
+/** Whether this device shows alerts while the app is closed. */
+export function useDeviceAlerts() {
+  const userId = useUser()?.id
+  return useQuery({ queryKey: deviceAlertsKey, queryFn: () => checkDeviceAlerts(userId!), enabled: userId !== undefined && typeof window !== 'undefined', staleTime: Infinity })
 }
 
 /** Everything in a month that still needs approving or rejecting. */
@@ -174,7 +183,21 @@ export function useMarkChatRead() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (data: Parameters<typeof markChatRead>[0]['data']) => markChatRead({ data }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chatsKey }),
+    onSuccess: (_, { chatId }) => {
+      void clearChatAlert(chatId)
+      return queryClient.invalidateQueries({ queryKey: chatsKey })
+    },
+  })
+}
+
+export function useSetDeviceAlerts() {
+  const queryClient = useQueryClient()
+  const userId = useUser()?.id
+  return useMutation({
+    mutationFn: (on: boolean) => (on ? turnOnDeviceAlerts(userId!) : turnOffDeviceAlerts()),
+    onSuccess: (_, on) => toast.success(on ? 'Alerts are on for this device' : 'Alerts are off for this device'),
+    onError: (error: Error) => toast.error(error.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: deviceAlertsKey }),
   })
 }
 

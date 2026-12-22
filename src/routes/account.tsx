@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMembers, useMonthlyReport } from '@/api/hooks'
 import type { Month } from '@/api/types'
+import { DeviceAlertsSetting } from '@/components/device-alerts'
 import { Choice, DialogForm, Field } from '@/components/form'
 import { NetDue } from '@/components/net-due'
 import { Avatar, LoadingRows, PageHeader, Section } from '@/components/page'
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { forgetDevice } from '@/lib/device-alerts'
 import { monthLabel } from '@/lib/format'
 import { sortMonths, useSelectedMonth } from '@/lib/month'
 import { queryClient } from '@/lib/query'
@@ -40,7 +42,10 @@ function AccountPage() {
   const member = members?.find((m) => m.id === user?.memberId)
 
   const signOut = useMutation({
-    mutationFn: () => logoutServerFn(),
+    mutationFn: async () => {
+      await logoutServerFn()
+      await forgetDevice().catch(() => {})
+    },
     onSuccess: async () => {
       queryClient.clear()
       await router.navigate({ to: '/login', search: { redirect: '/' } })
@@ -97,6 +102,7 @@ function AccountPage() {
             playSound('notification')
           }}
         />
+        <DeviceAlertsSetting />
       </div>
 
       <Section>

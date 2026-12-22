@@ -37,6 +37,7 @@ Listed in recommended order.
 | 11c | Notifications between admins and members, with notices people have to agree to | `src/server/notify.ts`, `src/server/entry-notices.ts`, `src/lib/rules.ts`, `src/routes/notifications.tsx`, `src/components/consent-dialog.tsx` | Done |
 | 11d | Messages: one group chat for the mess, and private chats between any two people | `src/server/messages.ts`, `src/server/people.ts`, `src/lib/messages.ts`, `src/routes/messages.tsx` | Done |
 | 11e | Sounds for new messages and notifications, and both in the main menu | `src/lib/sounds.ts`, `src/components/alert-sounds.tsx`, `src/components/app-shell.tsx` | Done |
+| 11f | Phone alerts for messages while the app is closed, and an installable app | `src/server/push.ts`, `src/server/push-subscriptions.ts`, `src/lib/device-alerts.ts`, `public/sw.js` | Done |
 | 12 | Enter meals with one tap each; fill a day for everyone or copy the previous day | `src/server/meals.ts`, `src/routes/meals.tsx`, `src/components/meal-row.tsx` | Done |
 | 13 | Copy rents and final balances, credits included, from last month | `src/components/member-amounts-form.tsx`, `src/server/entries.ts` | Done, as buttons in the Add form instead of a wizard |
 | 14 | One list of everything waiting for approval | `src/routes/index.tsx` | Done, on Home instead of a separate page |
@@ -65,7 +66,7 @@ Entries in a closed month can't be changed by anyone until an admin reopens it. 
 - **Sharing:** PDF or CSV statements, and reminders for dues and approvals.
 - **History:** who changed what, plus restore. The database already stores most of this.
 - **Trends:** meal rate and spending by month.
-- **Reach:** Bangla language support and an installable phone app.
+- **Reach:** Bangla language support, and phone alerts for notifications as well as messages.
 - **Engineering:** a typecheck script, and a Dockerfile that runs the current server instead of the old static site.
 
 ## How the app is laid out
@@ -125,7 +126,7 @@ Every mess has one group chat, "Everyone", and each person can write privately t
 - **Privacy:** only the two people in a private chat can read it in the app. Admins get no exception. Every read goes through `readableBy` in `src/server/messages.ts`, so new queries must use it too.
 - **Unread counts:** `chat_read` keeps the last message each person has read in each chat. New members can read older group messages, but those don't count as unread.
 - **People who leave:** the chat with a banned or removed person stays readable, but nobody can add to it.
-- **Delivery:** an open chat checks for new messages every 5 seconds, and the unread counts every 30. Nothing is sent outside the app.
+- **Delivery:** an open chat checks for new messages every 5 seconds, and the unread counts every 30. With the app closed, people who turned on phone alerts get one (see below).
 - **Not included:** smaller groups, pictures, and editing or deleting a message.
 
 Run `pnpm db:push` before deploying, to add the `message` and `chat_read` tables.
@@ -137,6 +138,19 @@ New messages and new notifications each play their own short sound, including wh
 - **Turning it off:** under Account. The choice is kept on each device.
 - **Only while the app is on screen.** Checking stops in a hidden tab, so the database can go to sleep. Anything missed plays once when the app is opened again.
 - **Browsers block sound** until someone has clicked or typed after the page loads.
+
+## Phone alerts
+
+A message can show an alert on a phone or computer with the app closed. Each person turns this on for each device, from Messages or Account. On iPhones and iPads the app has to be added to the Home Screen first.
+
+- **How it works:** the browser gives us an address at its push service (Google, Apple, Mozilla or Microsoft), kept in `push_subscription`. `pushAlert` sends to it, and `public/sw.js` shows the alert. The text is encrypted, so the push service can't read it.
+- **Who gets one:** the same people who can read the message, except the sender.
+- **Tied to the sign-in:** alerts stop on sign-out, a password reset, a ban, or after 7 days without opening the app, when the sign-in runs out.
+- **Safety:** `isPushService` limits where the server will send, because the address comes from the browser.
+- **In the app** the sound and count take over. iPhones show the alert anyway, because Apple requires it.
+- **Failures** never affect the message. Devices that no longer exist are removed. A stuck push service holds up sending for about 3 seconds at most.
+
+**Set-up:** run `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `.env` and in Vercel. Without them the option stays hidden. Keep the same keys: changing them turns alerts off on every device. Run `pnpm db:push` before deploying, to add the `push_subscription` table.
 
 ## How the final amount is worked out
 

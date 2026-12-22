@@ -65,6 +65,17 @@ export const sessions = pgTable('session', {
   lastActiveAt: timestamp('last_active_at').notNull().defaultNow(),
 })
 
+/** A browser that shows alerts while the app is closed. It goes with the sign-in, so a signed-out device gets none. */
+export const pushSubscriptions = pgTable('push_subscription', {
+  sessionId: integer('session_id')
+    .primaryKey()
+    .references(() => sessions.id, { onDelete: 'cascade' }),
+  /** The browser's own address at its push service. */
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: varchar('p256dh', { length: 100 }).notNull(),
+  auth: varchar('auth', { length: 50 }).notNull(),
+})
+
 // ── Members ────────────────────────────────────────────
 export const members = pgTable('member', {
   id: serial('id').primaryKey(),
