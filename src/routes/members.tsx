@@ -11,7 +11,7 @@ import {
   useUpdateMember,
 } from '@/api/hooks'
 import type { Member } from '@/api/types'
-import { useAuthStore } from '@/store/auth'
+import { useUser } from '@/lib/session'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormDialog } from '@/components/form-dialog'
 import { QueryError } from '@/components/query-state'
@@ -143,7 +143,7 @@ function MembersPage() {
   const update = useUpdateMember()
   const toggleActive = useToggleMemberActive()
 
-  const user = useAuthStore((s) => s.user)
+  const user = useUser()
   const isAdmin = user?.role === 'ADMIN'
 
   const [dialog, setDialog] = useState<{ open: boolean; edit: Member | null }>({ open: false, edit: null })

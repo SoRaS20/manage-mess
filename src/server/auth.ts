@@ -1,258 +1,107 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, and, gt, lt, desc, ne, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm'
 import bcrypt from 'bcryptjs'
+import { z } from 'zod'
 import { db } from '../db'
-import { users, members, sessions } from '../db/schema'
+import { members, sessions, users } from '../db/schema'
+import { requireUser } from './middleware'
+import { endSession, getSession, hasAccess, startSession } from './session'
+import { id, input, password } from './validation'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'mess_management_dev_secret'
-const SESSION_EXPIRY_DAYS = 7
-const SESSION_UPDATE_AGE_DAYS = 1
+// Public by design: returns null when signed out.
+export const getCurrentUserFn = createServerFn({ method: 'GET' as const }).handler(async () => {
+  const session = await getSession()
+  return session?.user ?? null
+})
 
-export interface AuthUser {
-  id: number
-  username: string
-  role: 'ADMIN' | 'MEMBER'
-  memberId: number | null
-}
-
-function base64urlEncode(str: string): string {
-  const bytes = new TextEncoder().encode(str)
-  let bin = ''
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i])
-  }
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-function base64urlDecode(str: string): string {
-  let b64 = str.replace(/-/g, '+').replace(/_/g, '/')
-  while (b64.length % 4 !== 0) b64 += '='
-  const bin = atob(b64)
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i)
-  }
-  return new TextDecoder().decode(bytes)
-}
-
-export async function createJwtToken(payload: AuthUser): Promise<string> {
-  const header = { alg: 'HS256', typ: 'JWT' }
-  const encodedHeader = base64urlEncode(JSON.stringify(header))
-  const exp = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60 // 30 days
-  const encodedPayload = base64urlEncode(JSON.stringify({ ...payload, exp }))
-  const dataToSign = `${encodedHeader}.${encodedPayload}`
-
-  const encoder = new TextEncoder()
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(JWT_SECRET),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  )
-  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(dataToSign))
-  let bin = ''
-  const sigBytes = new Uint8Array(signature)
-  for (let i = 0; i < sigBytes.length; i++) {
-    bin += String.fromCharCode(sigBytes[i])
-  }
-  const encodedSignature = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  return `${dataToSign}.${encodedSignature}`
-}
-
-export async function verifyToken(token: string): Promise<AuthUser | null> {
-  try {
-    const parts = token.split('.')
-    if (parts.length !== 3) return null
-    const [encodedHeader, encodedPayload, signature] = parts
-    const dataToSign = `${encodedHeader}.${encodedPayload}`
-
-    const encoder = new TextEncoder()
-    const key = await crypto.subtle.importKey(
-      'raw',
-      encoder.encode(JWT_SECRET),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['verify']
-    )
-
-    let b64 = signature.replace(/-/g, '+').replace(/_/g, '/')
-    while (b64.length % 4 !== 0) b64 += '='
-    const sigBin = atob(b64)
-    const sigBytes = new Uint8Array(sigBin.length)
-    for (let i = 0; i < sigBin.length; i++) {
-      sigBytes[i] = sigBin.charCodeAt(i)
-    }
-
-    const valid = await crypto.subtle.verify('HMAC', key, sigBytes, encoder.encode(dataToSign))
-    if (!valid) return null
-
-    const payload = JSON.parse(base64urlDecode(encodedPayload))
-    if (payload.exp && Math.floor(Date.now() / 1000) > payload.exp) return null
-    return { id: payload.id, username: payload.username, role: payload.role, memberId: payload.memberId }
-  } catch {
-    return null
-  }
-}
-
+// Public by design.
 export const loginServerFn = createServerFn({ method: 'POST' as const })
-  .validator((data: { username: string; password: string }) => data)
+  .validator(
+    input(
+      z.object({
+        username: z.string().trim().min(1, 'Username is required').max(50, 'Invalid credentials'),
+        password: z.string().min(1, 'Password is required').max(200, 'Invalid credentials'),
+      }),
+    ),
+  )
   .handler(async ({ data }) => {
-    if (!data.username || !data.password) {
-      throw new Error('Username and password required')
-    }
-
-    const username = data.username.trim()
     const matches = await db
       .select()
       .from(users)
-      .where(and(sql`LOWER(${users.username}) = LOWER(${username})`, isNull(users.deletedAt)))
+      .where(and(sql`LOWER(${users.username}) = LOWER(${data.username})`, isNull(users.deletedAt)))
     // Older accounts may differ only by case, so an exact match wins.
-    const user = matches.find((u) => u.username === username) ?? matches[0]
-    if (!user) throw new Error('Invalid credentials')
-
-    const valid = await bcrypt.compare(data.password, user.password)
-    if (!valid) throw new Error('Invalid credentials')
+    const user = matches.find((u) => u.username === data.username) ?? matches[0]
+    if (!user || !(await bcrypt.compare(data.password, user.password))) throw new Error('Invalid credentials')
 
     const [member] = await db
-      .select({ id: members.id })
+      .select({ id: members.id, banned: members.banned })
       .from(members)
       .where(and(eq(members.userId, user.id), isNull(members.deletedAt)))
       .limit(1)
-
-    const memberId = member?.id ?? null
-
-    const userPayload: AuthUser = { id: user.id, username: user.username, role: user.role as 'ADMIN' | 'MEMBER', memberId }
-    const token = await createJwtToken(userPayload)
-
-    // Create session record
-    const expiresAt = new Date()
-    expiresAt.setDate(expiresAt.getDate() + SESSION_EXPIRY_DAYS)
-
-    await db.insert(sessions).values({
-      token,
-      userId: user.id,
-      expiresAt,
-      createdAt: new Date(),
-      lastActiveAt: new Date(),
-    })
-
-    return {
-      token,
-      user: userPayload,
+    if (!hasAccess({ role: user.role, memberId: member?.id ?? null, banned: member?.banned ?? null })) {
+      throw new Error('This account is banned or no longer active. Contact an admin.')
     }
+
+    await startSession(user.id)
+    return { success: true }
   })
 
-export const changePasswordServerFn = createServerFn({ method: 'POST' as const })
-  .validator((data: { currentPassword: string; newPassword: string; token: string }) => data)
-  .handler(async ({ data }) => {
-    const authUser = await verifyToken(data.token)
-    if (!authUser) throw new Error('Not authenticated')
+// Public by design: only ever ends the caller's own session.
+export const logoutServerFn = createServerFn({ method: 'POST' as const }).handler(async () => {
+  await endSession()
+  return { success: true }
+})
 
-    const [user] = await db.select().from(users).where(eq(users.id, authUser.id)).limit(1)
+export const changePasswordServerFn = createServerFn({ method: 'POST' as const })
+  .middleware([requireUser])
+  .validator(input(z.object({ currentPassword: z.string().max(200), newPassword: password })))
+  .handler(async ({ data, context }) => {
+    const [user] = await db.select().from(users).where(eq(users.id, context.user.id)).limit(1)
     if (!user) throw new Error('User not found')
 
     const valid = await bcrypt.compare(data.currentPassword, user.password)
     if (!valid) throw new Error('Current password is incorrect')
 
     const hash = await bcrypt.hash(data.newPassword, 10)
-    await db.update(users).set({ password: hash, updatedBy: authUser.id }).where(eq(users.id, authUser.id))
-
-    // Revoke all other sessions (keep current one)
-    const currentSession = await db
-      .select({ id: sessions.id })
-      .from(sessions)
-      .where(eq(sessions.token, data.token))
-      .limit(1)
-
-    if (currentSession[0]) {
-      await db
-        .delete(sessions)
-        .where(
-          and(
-            eq(sessions.userId, authUser.id),
-            ne(sessions.id, currentSession[0].id)
-          )
-        )
-    }
+    await db.update(users).set({ password: hash, updatedBy: user.id }).where(eq(users.id, user.id))
+    await db.delete(sessions).where(and(eq(sessions.userId, user.id), ne(sessions.id, context.sessionId)))
 
     return { message: 'Password changed successfully' }
   })
 
 export const listSessionsServerFn = createServerFn({ method: 'GET' as const })
-  .validator((data: { token: string }) => data)
-  .handler(async ({ data }) => {
-    const authUser = await verifyToken(data.token)
-    if (!authUser) throw new Error('Not authenticated')
-
-    const now = new Date()
-    const userSessions = await db
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const rows = await db
       .select({
         id: sessions.id,
-        token: sessions.token,
-        expiresAt: sessions.expiresAt,
-        ipAddress: sessions.ipAddress,
         userAgent: sessions.userAgent,
         createdAt: sessions.createdAt,
         lastActiveAt: sessions.lastActiveAt,
       })
       .from(sessions)
-      .where(
-        and(
-          eq(sessions.userId, authUser.id),
-          gt(sessions.expiresAt, now)
-        )
-      )
+      .where(and(eq(sessions.userId, context.user.id), gt(sessions.expiresAt, new Date())))
       .orderBy(desc(sessions.lastActiveAt))
 
-    return userSessions.map((s) => ({
+    return rows.map((s) => ({
       ...s,
-      isCurrent: s.token === data.token,
-      expiresAt: s.expiresAt.toISOString(),
+      isCurrent: s.id === context.sessionId,
       createdAt: s.createdAt.toISOString(),
       lastActiveAt: s.lastActiveAt.toISOString(),
     }))
   })
 
 export const revokeSessionServerFn = createServerFn({ method: 'POST' as const })
-  .validator((data: { token: string; sessionId: number }) => data)
-  .handler(async ({ data }) => {
-    const authUser = await verifyToken(data.token)
-    if (!authUser) throw new Error('Not authenticated')
-
-    await db
-      .delete(sessions)
-      .where(
-        and(
-          eq(sessions.id, data.sessionId),
-          eq(sessions.userId, authUser.id)
-        )
-      )
-
+  .middleware([requireUser])
+  .validator(input(z.object({ sessionId: id })))
+  .handler(async ({ data, context }) => {
+    await db.delete(sessions).where(and(eq(sessions.id, data.sessionId), eq(sessions.userId, context.user.id)))
     return { message: 'Session revoked' }
   })
 
 export const revokeOtherSessionsServerFn = createServerFn({ method: 'POST' as const })
-  .validator((data: { token: string }) => data)
-  .handler(async ({ data }) => {
-    const authUser = await verifyToken(data.token)
-    if (!authUser) throw new Error('Not authenticated')
-
-    await db
-      .delete(sessions)
-      .where(
-        and(
-          eq(sessions.userId, authUser.id),
-          ne(sessions.token, data.token)
-        )
-      )
-
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    await db.delete(sessions).where(and(eq(sessions.userId, context.user.id), ne(sessions.id, context.sessionId)))
     return { message: 'Other sessions revoked' }
-  })
-
-export const cleanupExpiredSessionsFn = createServerFn({ method: 'POST' as const })
-  .handler(async () => {
-    const now = new Date()
-    await db.delete(sessions).where(lt(sessions.expiresAt, now))
-    return { message: 'Expired sessions cleaned up' }
   })

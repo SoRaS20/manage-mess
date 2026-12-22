@@ -1,11 +1,25 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, asc, isNull } from 'drizzle-orm'
+import { z } from 'zod'
 import { db } from '../db'
 import { expenses } from '../db/schema'
-import { assertMonthOpen } from './utils'
+import { assertCanManageEntry, reviewEntry, softDeleteEntry } from './entries'
+import { requireUser } from './middleware'
+import { assertMonthOpen, canManage } from './utils'
+import { amount, description, id, idInput, input, isoDate, monthInput } from './validation'
+
+const expenseFields = z.object({
+  amount,
+  description,
+  category: z.enum(['gas', 'electricity', 'water', 'internet', 'other'], { message: 'Choose a category' }),
+  expenseType: z.enum(['regular', 'billable'], { message: 'Choose an expense type' }),
+  expenseDate: isoDate,
+  paidById: id.nullable(),
+})
 
 export const listExpensesByMonth = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(monthInput)
   .handler(async ({ data }) => {
     const rows = await db.query.expenses.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
@@ -33,22 +47,10 @@ export const listExpensesByMonth = createServerFn({ method: 'GET' as const })
   })
 
 export const createExpense = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: {
-      monthId: number
-      amount: number
-      description?: string
-      category: string
-      expenseType?: string
-      expenseDate: string
-      paidById?: number
-      status?: string
-      userId?: number
-    }) => data,
-  )
-  .handler(async ({ data }) => {
-    await assertMonthOpen(data.monthId)
-    const expenseType = data.expenseType === 'regular' ? 'regular' : 'billable'
+  .middleware([requireUser])
+  .validator(input(expenseFields.extend({ monthId: id })))
+  .handler(async ({ data, context }) => {
+    const month = await assertMonthOpen(data.monthId)
     const [created] = await db
       .insert(expenses)
       .values({
@@ -56,11 +58,12 @@ export const createExpense = createServerFn({ method: 'POST' as const })
         amount: String(data.amount),
         description: data.description || null,
         category: data.category,
-        expenseType,
+        expenseType: data.expenseType,
         expenseDate: data.expenseDate,
-        paidById: data.paidById || null,
-        status: data.status || 'approved',
-        createdBy: data.userId ?? null,
+        paidById: data.paidById,
+        // Entries from ordinary members wait for the manager.
+        status: canManage(context.user, month) ? 'approved' : 'pending',
+        createdBy: context.user.id,
         // Production `expense.version` is BIGINT NOT NULL with no DB default,
         // so every insert must supply it explicitly (no DB change).
         version: 0,
@@ -70,72 +73,36 @@ export const createExpense = createServerFn({ method: 'POST' as const })
   })
 
 export const updateExpense = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: {
-      id: number
-      amount?: number
-      description?: string
-      category?: string
-      expenseType?: string
-      expenseDate?: string
-      paidById?: number | null
-      userId?: number
-    }) => data,
-  )
-  .handler(async ({ data }) => {
-    const { id, userId, ...fields } = data
-    const [existing] = await db.select().from(expenses).where(eq(expenses.id, id)).limit(1)
-    if (!existing) throw new Error('Expense not found')
-    await assertMonthOpen(existing.monthId)
+  .middleware([requireUser])
+  .validator(input(expenseFields.partial().extend({ id })))
+  .handler(async ({ data, context }) => {
+    const { id, ...fields } = data
+    await assertCanManageEntry(context.user, expenses, id)
 
     const updateData: Record<string, unknown> = {}
     if (fields.amount !== undefined) updateData.amount = String(fields.amount)
     if (fields.description !== undefined) updateData.description = fields.description || null
     if (fields.category !== undefined) updateData.category = fields.category
-    if (fields.expenseType !== undefined) updateData.expenseType = fields.expenseType === 'regular' ? 'regular' : 'billable'
+    if (fields.expenseType !== undefined) updateData.expenseType = fields.expenseType
     if (fields.expenseDate !== undefined) updateData.expenseDate = fields.expenseDate
-    if (fields.paidById !== undefined) updateData.paidById = fields.paidById || null
-    updateData.updatedBy = userId ?? null
+    if (fields.paidById !== undefined) updateData.paidById = fields.paidById
+    updateData.updatedBy = context.user.id
 
     const [updated] = await db.update(expenses).set(updateData).where(eq(expenses.id, id)).returning()
     return updated
   })
 
 export const approveExpense = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(expenses).where(eq(expenses.id, data.id)).limit(1)
-    if (!existing) throw new Error('Expense not found')
-    await assertMonthOpen(existing.monthId)
-
-    const [updated] = await db
-      .update(expenses)
-      .set({ status: 'approved', approvedBy: data.approvedBy, approvedAt: new Date(), updatedBy: data.userId ?? null })
-      .where(eq(expenses.id, data.id))
-      .returning()
-    return updated
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => reviewEntry(context.user, expenses, data.id, 'approved'))
 
 export const rejectExpense = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(expenses).where(eq(expenses.id, data.id)).limit(1)
-    if (!existing) throw new Error('Expense not found')
-    await assertMonthOpen(existing.monthId)
-
-    const [updated] = await db
-      .update(expenses)
-      .set({ status: 'rejected', approvedBy: data.approvedBy, approvedAt: new Date(), updatedBy: data.userId ?? null })
-      .where(eq(expenses.id, data.id))
-      .returning()
-    return updated
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => reviewEntry(context.user, expenses, data.id, 'rejected'))
 
 export const deleteExpense = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(expenses).where(eq(expenses.id, data.id)).limit(1)
-    if (existing) await assertMonthOpen(existing.monthId)
-    await db.update(expenses).set({ deletedAt: new Date(), deletedBy: data.userId ?? null }).where(eq(expenses.id, data.id))
-    return { success: true }
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => softDeleteEntry(context.user, expenses, data.id))

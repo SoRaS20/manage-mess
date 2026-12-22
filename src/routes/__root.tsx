@@ -1,21 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Outlet, createRootRoute, redirect, useLocation, useRouter, HeadContent, Scripts } from '@tanstack/react-router'
-import { createIsomorphicFn } from '@tanstack/react-start'
-import { getRequestHeader } from '@tanstack/react-start/server'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { LayoutDashboard, Receipt, Users, CalendarRange, LogOut, Menu, X, History, ClipboardList, User } from 'lucide-react'
 import { Toaster } from '@/components/ui/sonner'
-import { useAuthStore } from '@/store/auth'
+import { loadUser, seedUser, useUser } from '@/lib/session'
+import { logoutServerFn } from '@/server/auth'
+import { toast } from 'sonner'
 import { ThemeProvider } from '@/providers/theme-provider'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { useMonths } from '@/api/hooks'
 import { queryClient } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import appCss from '@/index.css?url'
-
-const getRequestCookie = createIsomorphicFn()
-  .client(() => document.cookie)
-  .server(() => getRequestHeader('cookie') ?? '')
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -39,80 +35,51 @@ export const Route = createRootRoute({
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
     ],
   }),
-  beforeLoad: ({ location }) => {
-    const requestCookie = getRequestCookie()
-
-    if (typeof window !== 'undefined') {
-      const { token } = useAuthStore.getState()
-      const cookieToken = requestCookie.match(/(?:^|;\s*)mess_auth_token=([^;]*)/)?.[1]
-      const hasToken = !!token || !!cookieToken
-
-      if (!hasToken && location.pathname !== '/login') {
-        const redirectUrl = location.pathname !== '/login' ? location.pathname : '/'
-        throw redirect({
-          to: '/login',
-          search: {
-            redirect: redirectUrl,
-          },
-        })
-      }
-      return
-    }
-
-    const hasToken = !!requestCookie.match(/(?:^|;\s*)mess_auth_token=([^;]*)/)?.[1]
-    if (!hasToken && location.pathname !== '/login') {
-      const redirectUrl = location.pathname !== '/login' ? location.pathname : '/'
-      throw redirect({
-        to: '/login',
-        search: {
-          redirect: redirectUrl,
-        },
-      })
-    }
+  beforeLoad: async ({ location }) => {
+    const user = await loadUser()
+    const onLogin = location.pathname === '/login'
+    if (!user && !onLogin) throw redirect({ to: '/login', search: { redirect: location.pathname } })
+    if (user && onLogin) throw redirect({ to: '/' })
+    return { user }
   },
+  // Kept apart from the component so error pages still get a full HTML document.
+  shellComponent: RootDocument,
   component: RootComponent,
 })
 
-function RootComponent() {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
-        <RootDocument>
-          <Outlet />
-        </RootDocument>
-        <Toaster richColors position="bottom-center" />
-      </ThemeProvider>
-    </QueryClientProvider>
-  )
-}
-
 function RootDocument({ children }: { children: React.ReactNode }) {
-  const location = useLocation()
-
-  if (location.pathname === '/login') {
-    return (
-      <html lang="en" suppressHydrationWarning>
-        <head>
-          <HeadContent />
-        </head>
-        <body className="bg-background text-foreground antialiased overscroll-none">
-          {children}
-          <Scripts />
-        </body>
-      </html>
-    )
-  }
-
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body className="bg-background text-foreground antialiased overscroll-none">
-        <AppShell>{children}</AppShell>
+        {children}
         <Scripts />
       </body>
     </html>
+  )
+}
+
+function RootComponent() {
+  const { pathname } = useLocation()
+  const user = useUser()
+
+  useEffect(() => seedUser(user), [user])
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
+        {pathname === '/login' ? (
+          <Outlet />
+        ) : (
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        )}
+        <Toaster richColors position="bottom-center" />
+      </ThemeProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -240,9 +207,19 @@ function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function AuthInfo() {
-  const user = useAuthStore((s) => s.user)
-  const logout = useAuthStore((s) => s.logout)
+  const user = useUser()
   const router = useRouter()
+
+  const logout = async () => {
+    try {
+      await logoutServerFn()
+    } catch {
+      toast.error("Couldn't sign out. Check your connection and try again.")
+      return
+    }
+    queryClient.clear()
+    await router.navigate({ to: '/login', search: { redirect: '/' } })
+  }
 
   if (!user) return null
 
@@ -254,10 +231,7 @@ function AuthInfo() {
       </div>
       <button
         type="button"
-        onClick={() => {
-          logout()
-          router.navigate({ to: '/login' })
-        }}
+        onClick={() => void logout()}
         className="rounded-md p-1.5 hover:bg-muted hover:text-foreground"
         title="Logout"
       >

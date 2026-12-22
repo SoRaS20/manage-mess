@@ -2,10 +2,13 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, and, sql, isNull } from 'drizzle-orm'
 import { db } from '../db'
 import { months, members, meals, bazar, expenses, deposits, previousBalances } from '../db/schema'
+import { requireUser } from './middleware'
 import { round2 } from './utils'
+import { monthInput } from './validation'
 
 export const getDashboardSummary = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(monthInput)
   .handler(async ({ data }) => {
     const [month] = await db.select().from(months).where(eq(months.id, data.monthId)).limit(1)
     if (!month) return null

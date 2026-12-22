@@ -1,11 +1,18 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, asc, isNull } from 'drizzle-orm'
+import { z } from 'zod'
 import { db } from '../db'
 import { deposits } from '../db/schema'
-import { assertMonthOpen } from './utils'
+import { assertCanManageEntry, softDeleteEntry } from './entries'
+import { requireUser } from './middleware'
+import { assertCanManageMonth } from './utils'
+import { amount, description, id, idInput, input, isoDate, monthInput } from './validation'
+
+const depositFields = z.object({ memberId: id, amount, description, depositDate: isoDate })
 
 export const listDepositsByMonth = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(monthInput)
   .handler(async ({ data }) => {
     const rows = await db.query.deposits.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
@@ -28,18 +35,10 @@ export const listDepositsByMonth = createServerFn({ method: 'GET' as const })
   })
 
 export const createDeposit = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: {
-      memberId: number
-      monthId: number
-      amount: number
-      depositDate: string
-      description?: string
-      userId?: number
-    }) => data,
-  )
-  .handler(async ({ data }) => {
-    await assertMonthOpen(data.monthId)
+  .middleware([requireUser])
+  .validator(input(depositFields.extend({ monthId: id })))
+  .handler(async ({ data, context }) => {
+    await assertCanManageMonth(context.user, data.monthId)
     const [created] = await db
       .insert(deposits)
       .values({
@@ -48,7 +47,7 @@ export const createDeposit = createServerFn({ method: 'POST' as const })
         amount: String(data.amount),
         depositDate: data.depositDate,
         description: data.description || null,
-        createdBy: data.userId ?? null,
+        createdBy: context.user.id,
         // Production `deposit.version` is BIGINT NOT NULL with no DB default,
         // so every insert must supply it explicitly (no DB change).
         version: 0,
@@ -58,38 +57,24 @@ export const createDeposit = createServerFn({ method: 'POST' as const })
   })
 
 export const updateDeposit = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: {
-      id: number
-      memberId?: number
-      amount?: number
-      depositDate?: string
-      description?: string
-      userId?: number
-    }) => data,
-  )
-  .handler(async ({ data }) => {
-    const { id, userId, ...fields } = data
-    const [existing] = await db.select().from(deposits).where(eq(deposits.id, id)).limit(1)
-    if (!existing) throw new Error('Deposit not found')
-    await assertMonthOpen(existing.monthId)
+  .middleware([requireUser])
+  .validator(input(depositFields.partial().extend({ id })))
+  .handler(async ({ data, context }) => {
+    const { id, ...fields } = data
+    await assertCanManageEntry(context.user, deposits, id)
 
     const updateData: Record<string, unknown> = {}
     if (fields.memberId !== undefined) updateData.memberId = fields.memberId
     if (fields.amount !== undefined) updateData.amount = String(fields.amount)
     if (fields.depositDate !== undefined) updateData.depositDate = fields.depositDate
     if (fields.description !== undefined) updateData.description = fields.description || null
-    updateData.updatedBy = userId ?? null
+    updateData.updatedBy = context.user.id
 
     const [updated] = await db.update(deposits).set(updateData).where(eq(deposits.id, id)).returning()
     return updated
   })
 
 export const deleteDeposit = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(deposits).where(eq(deposits.id, data.id)).limit(1)
-    if (existing) await assertMonthOpen(existing.monthId)
-    await db.update(deposits).set({ deletedAt: new Date(), deletedBy: data.userId ?? null }).where(eq(deposits.id, data.id))
-    return { success: true }
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => softDeleteEntry(context.user, deposits, data.id))

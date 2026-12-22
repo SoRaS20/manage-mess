@@ -1,11 +1,11 @@
-import { createFileRoute, redirect, useLocation, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useHydrated, useLocation, useNavigate } from '@tanstack/react-router'
 import { zodValidator } from '@tanstack/zod-adapter'
 import { useState } from 'react'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { ShieldUser, Loader2 } from 'lucide-react'
-import { useAuthStore } from '@/store/auth'
+import { queryClient } from '@/lib/query'
 import { loginServerFn } from '@/server/auth'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -19,14 +19,6 @@ const loginSearchSchema = z.object({
 
 export const Route = createFileRoute('/login')({
   validateSearch: zodValidator(loginSearchSchema),
-  beforeLoad: () => {
-    if (typeof window !== 'undefined') {
-      const { token } = useAuthStore.getState()
-      if (token || document.cookie.includes('mess_auth_token=')) {
-        throw redirect({ to: '/' })
-      }
-    }
-  },
   component: LoginPage,
 })
 
@@ -39,7 +31,7 @@ function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const searchRedirect = (location.search as { redirect?: string })?.redirect
-  const setAuth = useAuthStore((s) => s.setAuth)
+  const hydrated = useHydrated()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -52,10 +44,13 @@ function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      const res = await loginServerFn({ data: values })
-      setAuth(res.token, res.user)
-      const targetPath = !searchRedirect || searchRedirect === '/login' ? '/' : searchRedirect
-      navigate({ to: targetPath as `/` })
+      await loginServerFn({ data: values })
+      // Drop anything cached for whoever was signed in before.
+      queryClient.clear()
+      // Only follow paths within the app.
+      const isAppPath = !!searchRedirect && /^\/(?![/\\])/.test(searchRedirect) && searchRedirect !== '/login'
+      const targetPath = isAppPath ? searchRedirect : '/'
+      await navigate({ to: targetPath as `/` })
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Login failed'
       setError(message)
@@ -78,7 +73,8 @@ function LoginPage() {
         </CardHeader>
         <Separator />
         <CardContent className="pt-6">
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+          {/* Before hydration the browser would submit this itself; never as a GET, which puts the password in the URL. */}
+          <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
             {error && (
               <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>
             )}
@@ -100,7 +96,7 @@ function LoginPage() {
               <Input type="password" {...form.register('password')} autoComplete="current-password" placeholder="••••••••" disabled={loading} className="h-11" />
             </Field>
 
-            <Button type="submit" className="h-11 w-full text-sm font-medium" disabled={loading}>
+            <Button type="submit" className="h-11 w-full text-sm font-medium" disabled={loading || !hydrated}>
               {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Sign In
             </Button>

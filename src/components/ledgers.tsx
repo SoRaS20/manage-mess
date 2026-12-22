@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { useAuthStore } from '@/store/auth'
 import { Pencil, Plus, Trash2, Check, X } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -54,6 +53,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatDate, formatTaka, todayISO } from '@/lib/format'
+import { useCanManage, useUser } from '@/lib/session'
 import { useResetOnOpen } from '@/lib/use-reset-on-open'
 import { cn } from '@/lib/utils'
 
@@ -225,8 +225,7 @@ const bazarSchema = z.object({
 type BazarForm = z.infer<typeof bazarSchema>
 
 export function BazarLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
-  const user = useAuthStore((s) => s.user)
-  const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
+  const isManagerOrAdmin = useCanManage(managerId)
   const { data, isLoading, isLoadingError, refetch } = useBazar(monthId)
   const create = useCreateBazar(monthId)
   const update = useUpdateBazar(monthId)
@@ -285,7 +284,7 @@ export function BazarLedger({ monthId, closed, managerId }: { monthId: number; c
                           variant="ghost"
                           size="icon"
                           className="size-7 text-green-600 hover:bg-green-50 hover:text-green-700"
-                          onClick={() => approveB.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
+                          onClick={() => approveB.mutate(row.id)}
                           title="Approve"
                         >
                           <Check className="size-3.5" />
@@ -295,7 +294,7 @@ export function BazarLedger({ monthId, closed, managerId }: { monthId: number; c
                           variant="ghost"
                           size="icon"
                           className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => rejectB.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
+                          onClick={() => rejectB.mutate(row.id)}
                           title="Reject"
                         >
                           <X className="size-3.5" />
@@ -328,7 +327,6 @@ export function BazarLedger({ monthId, closed, managerId }: { monthId: number; c
             amount: Number(values.amount),
             description: values.description ?? '',
             bazarDate: values.bazarDate,
-            status: isManagerOrAdmin ? 'approved' : 'pending',
           }
           if (existing) {
             await update.mutateAsync({ id: existing.id, data: payload })
@@ -376,7 +374,7 @@ function BazarDialog({
   onOpenChange: (v: boolean) => void
   onSubmit: (values: BazarForm, existing: Bazar | null) => Promise<void>
 }) {
-  const userMemberId = useAuthStore((s) => s.user?.memberId)
+  const userMemberId = useUser()?.memberId
   const form = useForm<BazarForm>({
     resolver: zodResolver(bazarSchema),
     values: bazarFormValues(edit, userMemberId),
@@ -420,8 +418,7 @@ const expenseSchema = z.object({
 type ExpenseForm = z.infer<typeof expenseSchema>
 
 export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
-  const user = useAuthStore((s) => s.user)
-  const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
+  const isManagerOrAdmin = useCanManage(managerId)
   const { data, isLoading, isLoadingError, refetch } = useExpenses(monthId)
   const create = useCreateExpense(monthId)
   const update = useUpdateExpense(monthId)
@@ -490,7 +487,7 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
                           variant="ghost"
                           size="icon"
                           className="size-7 text-green-600 hover:bg-green-50 hover:text-green-700"
-                          onClick={() => approveE.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
+                          onClick={() => approveE.mutate(row.id)}
                           title="Approve"
                         >
                           <Check className="size-3.5" />
@@ -500,7 +497,7 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
                           variant="ghost"
                           size="icon"
                           className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => rejectE.mutate({ id: row.id, approvedBy: user?.memberId ?? null })}
+                          onClick={() => rejectE.mutate(row.id)}
                           title="Reject"
                         >
                           <X className="size-3.5" />
@@ -532,7 +529,6 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
             expenseType: values.expenseType,
             expenseDate: values.expenseDate,
             paidBy: paidById ? { id: paidById } : null,
-            status: isManagerOrAdmin ? 'approved' : 'pending',
           }
           if (existing) {
             await update.mutateAsync({ id: existing.id, data: payload })
@@ -580,7 +576,7 @@ function ExpenseDialog({
   onOpenChange: (v: boolean) => void
   onSubmit: (values: ExpenseForm, existing: Expense | null) => Promise<void>
 }) {
-  const userMemberId = useAuthStore((s) => s.user?.memberId)
+  const userMemberId = useUser()?.memberId
   const form = useForm<ExpenseForm>({
     resolver: zodResolver(expenseSchema),
     values: expenseFormValues(edit, userMemberId),
@@ -668,8 +664,7 @@ const depositSchema = z.object({
 type DepositForm = z.infer<typeof depositSchema>
 
 export function DepositsLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
-  const user = useAuthStore((s) => s.user)
-  const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
+  const isManagerOrAdmin = useCanManage(managerId)
   const { data, isLoading, isLoadingError, refetch } = useDeposits(monthId)
   const create = useCreateDeposit(monthId)
   const update = useUpdateDeposit(monthId)
@@ -779,7 +774,7 @@ function DepositDialog({
   onOpenChange: (v: boolean) => void
   onSubmit: (values: DepositForm, existing: Deposit | null) => Promise<void>
 }) {
-  const userMemberId = useAuthStore((s) => s.user?.memberId)
+  const userMemberId = useUser()?.memberId
   const form = useForm<DepositForm>({
     resolver: zodResolver(depositSchema),
     values: depositFormValues(edit, userMemberId),
@@ -819,8 +814,7 @@ const rentSchema = z.object({
 type RentForm = z.infer<typeof rentSchema>
 
 export function RentsLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
-  const user = useAuthStore((s) => s.user)
-  const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
+  const isManagerOrAdmin = useCanManage(managerId)
   const { data, isLoading, isLoadingError, refetch } = useRents(monthId)
   const create = useCreateRent(monthId)
   const update = useUpdateRent(monthId)
@@ -945,8 +939,7 @@ const previousBalanceSchema = z.object({
 type PreviousBalanceForm = z.infer<typeof previousBalanceSchema>
 
 export function PreviousBalancesLedger({ monthId, closed, managerId }: { monthId: number; closed: boolean; managerId: number | null }) {
-  const user = useAuthStore((s) => s.user)
-  const isManagerOrAdmin = user?.role === 'ADMIN' || (user?.memberId !== null && user?.memberId === managerId)
+  const isManagerOrAdmin = useCanManage(managerId)
   const { data, isLoading, isLoadingError, refetch } = usePreviousBalances(monthId)
   const create = useCreatePreviousBalance(monthId)
   const update = useUpdatePreviousBalance(monthId)

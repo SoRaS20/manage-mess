@@ -15,7 +15,7 @@ import {
   useUpdateMonth,
 } from '@/api/hooks'
 import type { Month } from '@/api/types'
-import { useAuthStore } from '@/store/auth'
+import { useUser } from '@/lib/session'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormDialog } from '@/components/form-dialog'
 import { QueryError } from '@/components/query-state'
@@ -126,7 +126,7 @@ function MonthDialog({
 function MonthsPage() {
   const { data: months, isLoading, isLoadingError, refetch } = useMonths()
   const { data: members } = useMembers()
-  const user = useAuthStore((s) => s.user)
+  const user = useUser()
   const isAdmin = user?.role === 'ADMIN'
   const [dialog, setDialog] = useState<{ open: boolean; edit: Month | null }>({ open: false, edit: null })
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)

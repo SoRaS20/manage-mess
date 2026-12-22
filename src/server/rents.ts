@@ -1,11 +1,18 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, asc, isNull } from 'drizzle-orm'
+import { z } from 'zod'
 import { db } from '../db'
 import { rents } from '../db/schema'
-import { assertMonthOpen } from './utils'
+import { assertCanManageEntry, softDeleteEntry } from './entries'
+import { requireUser } from './middleware'
+import { assertCanManageMonth } from './utils'
+import { amount, id, idInput, input, monthInput } from './validation'
+
+const rentFields = z.object({ memberId: id, monthId: id, amount })
 
 export const listRentsByMonth = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(monthInput)
   .handler(async ({ data }) => {
     const rows = await db.query.rents.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
@@ -26,11 +33,10 @@ export const listRentsByMonth = createServerFn({ method: 'GET' as const })
   })
 
 export const createRent = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: { memberId: number; monthId: number; amount: number; userId?: number }) => data,
-  )
-  .handler(async ({ data }) => {
-    await assertMonthOpen(data.monthId)
+  .middleware([requireUser])
+  .validator(input(rentFields))
+  .handler(async ({ data, context }) => {
+    await assertCanManageMonth(context.user, data.monthId)
 
     const [existing] = await db
       .select()
@@ -43,7 +49,7 @@ export const createRent = createServerFn({ method: 'POST' as const })
         .update(rents)
         .set({
           amount: String(data.amount),
-          updatedBy: data.userId ?? null,
+          updatedBy: context.user.id,
           deletedAt: null,
           deletedBy: null,
         })
@@ -58,37 +64,33 @@ export const createRent = createServerFn({ method: 'POST' as const })
         memberId: data.memberId,
         monthId: data.monthId,
         amount: String(data.amount),
-        createdBy: data.userId ?? null,
+        createdBy: context.user.id,
       })
       .returning()
     return created
   })
 
 export const updateRent = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: { id: number; memberId?: number; monthId?: number; amount?: number; userId?: number }) => data,
-  )
-  .handler(async ({ data }) => {
-    const { id, userId, ...fields } = data
-    const [existing] = await db.select().from(rents).where(eq(rents.id, id)).limit(1)
-    if (!existing) throw new Error('Rent not found')
-    await assertMonthOpen(existing.monthId)
+  .middleware([requireUser])
+  .validator(input(rentFields.partial().extend({ id })))
+  .handler(async ({ data, context }) => {
+    const { id, ...fields } = data
+    const existing = await assertCanManageEntry(context.user, rents, id)
+
+    // Moving an entry needs access to the month it lands in too.
+    if (fields.monthId !== undefined && fields.monthId !== existing.monthId) await assertCanManageMonth(context.user, fields.monthId)
 
     const updateData: Record<string, unknown> = {}
     if (fields.memberId !== undefined) updateData.memberId = fields.memberId
     if (fields.monthId !== undefined) updateData.monthId = fields.monthId
     if (fields.amount !== undefined) updateData.amount = String(fields.amount)
-    updateData.updatedBy = userId ?? null
+    updateData.updatedBy = context.user.id
 
     const [updated] = await db.update(rents).set(updateData).where(eq(rents.id, id)).returning()
     return updated
   })
 
 export const deleteRent = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(rents).where(eq(rents.id, data.id)).limit(1)
-    if (existing) await assertMonthOpen(existing.monthId)
-    await db.update(rents).set({ deletedAt: new Date(), deletedBy: data.userId ?? null }).where(eq(rents.id, data.id))
-    return { success: true }
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => softDeleteEntry(context.user, rents, data.id))

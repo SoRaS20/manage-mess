@@ -1,6 +1,8 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '../db'
-import { members, months, users } from '../db/schema'
+import { months } from '../db/schema'
+import { FORBIDDEN } from '../lib/auth-messages'
+import type { SessionUser } from './session'
 
 export function round2(n: number): number {
   return Math.round(n * 100) / 100
@@ -10,30 +12,22 @@ export function dailyCount(meal: { breakfastCount: number; lunchCount: number; d
   return meal.breakfastCount * 0.5 + meal.lunchCount * 1.0 + meal.dinnerCount * 1.0
 }
 
-export async function assertMonthOpen(monthId: number): Promise<void> {
-  const [row] = await db.select().from(months).where(eq(months.id, monthId)).limit(1)
-  if (!row) throw new Error('Month not found')
-  if (row.closed) throw new Error('Cannot modify records for a closed month.')
+export async function assertMonthOpen(monthId: number) {
+  const [month] = await db.select().from(months).where(and(eq(months.id, monthId), isNull(months.deletedAt))).limit(1)
+  if (!month) throw new Error('Month not found')
+  if (month.closed) throw new Error('Cannot modify records for a closed month.')
+  return month
 }
 
 /** True for admins and for the member assigned as this month's manager. */
-export async function canManageMonth(userId: number | undefined, monthId: number): Promise<boolean> {
-  if (!userId) return false
-  const [user] = await db
-    .select({ role: users.role })
-    .from(users)
-    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
-    .limit(1)
-  if (!user) return false
-  if (user.role === 'ADMIN') return true
+export function canManage(user: SessionUser, month: { managerId: number | null }): boolean {
+  return user.role === 'ADMIN' || (user.memberId !== null && user.memberId === month.managerId)
+}
 
-  const [managed] = await db
-    .select({ id: months.id })
-    .from(months)
-    .innerJoin(members, eq(months.managerId, members.id))
-    .where(and(eq(months.id, monthId), eq(members.userId, userId), isNull(members.deletedAt)))
-    .limit(1)
-  return !!managed
+export async function assertCanManageMonth(user: SessionUser, monthId: number) {
+  const month = await assertMonthOpen(monthId)
+  if (!canManage(user, month)) throw new Error(FORBIDDEN)
+  return month
 }
 
 export async function getMonthById(monthId: number) {

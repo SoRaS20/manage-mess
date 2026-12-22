@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { Loader2, Trash2 } from 'lucide-react'
-import { useAuthStore } from '@/store/auth'
 import { useMembers, useMeals, useUpdateMealSlot, useDeleteMeal, useCreateMeal, useApproveMeal, useRejectMeal } from '@/api/hooks'
 import type { Meal } from '@/api/types'
 import { QueryError } from '@/components/query-state'
@@ -14,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useCanManage, useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 function dateKey(year: number, monthNo: number, day: number): string {
@@ -45,10 +45,8 @@ export function MealsGrid({
   closed: boolean
   managerId: number | null
 }) {
-  const user = useAuthStore((s) => s.user)
-  const isAdmin = user?.role === 'ADMIN'
-  const isManager = !isAdmin && user?.memberId !== null && user?.memberId !== undefined && user?.memberId === managerId
-  const isManagerOrAdmin = isAdmin || isManager
+  const user = useUser()
+  const isManagerOrAdmin = useCanManage(managerId)
 
   const { data: meals, isLoading, isLoadingError: mealsError, refetch: refetchMeals } = useMeals(monthId)
   const { data: members, isLoadingError: membersError, refetch: refetchMembers } = useMembers()
@@ -102,19 +100,19 @@ export function MealsGrid({
     const field = slot === 'breakfast' ? 'breakfastCount' : slot === 'lunch' ? 'lunchCount' : 'dinnerCount'
     const current = meal[field]
     const next = current >= MAX_COUNT ? 0 : current + 1
-    updateSlot.mutate({ mealId: meal.id, slot, count: next, status: isManagerOrAdmin ? 'approved' : 'pending' })
+    updateSlot.mutate({ mealId: meal.id, slot, count: next })
   }
 
   const handleApprove = (e: React.MouseEvent, meal: Meal) => {
     e.stopPropagation()
     if (!isManagerOrAdmin) return
-    approveMeal.mutate({ mealId: meal.id, approvedBy: user?.memberId ?? null })
+    approveMeal.mutate(meal.id)
   }
 
   const handleReject = (e: React.MouseEvent, meal: Meal) => {
     e.stopPropagation()
     if (!isManagerOrAdmin) return
-    rejectMeal.mutate({ mealId: meal.id, approvedBy: user?.memberId ?? null })
+    rejectMeal.mutate(meal.id)
   }
 
   const dayTotals = useMemo(() => {
@@ -353,7 +351,6 @@ export function MealsGrid({
               breakfastCount: counts.breakfastCount,
               lunchCount: counts.lunchCount,
               dinnerCount: counts.dinnerCount,
-              status: isManagerOrAdmin ? 'approved' : 'pending',
             })
             setEditingMealInfo(null)
           }}

@@ -27,16 +27,33 @@ Stack: TanStack Start, React Query, Drizzle, Postgres.
 
 Listed in recommended order.
 
-| # | Change | Main files |
-|---|---|---|
-| 9 | Check session and role on the server for every function, use httpOnly cookies, validate input with Zod | new `src/server/middleware.ts`, all of `src/server/` |
-| 10 | Use one tested balance calculation everywhere (needs the decision below) | `src/server/reports.ts`, `src/server/dashboard.ts` |
-| 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/db/schema.ts` |
-| 12 | Bulk meals: fill the month, set a day for everyone, copy the previous day | `src/server/meals.ts` (`generateMeals`), `src/components/meals-grid.tsx` |
-| 13 | New-month wizard that carries over rents, balances and credits | `src/routes/months.index.tsx`, `src/server/rents.ts`, `src/server/previousBalances.ts` |
-| 14 | Approval inbox with a count in the navigation | new `src/routes/approvals.tsx`, `src/routes/__root.tsx` |
-| 15 | Role-based dashboard: "My balance" for members, "Needs attention" for managers | `src/routes/index.tsx` |
-| 16 | Mobile day view for meals, card layouts for tables, accessible dialogs and tabs from Base UI | `src/components/meals-grid.tsx`, `src/components/reports-tab.tsx`, `src/components/ui/dialog.tsx`, `src/components/ui/tabs.tsx` |
+| # | Change | Main files | Status |
+|---|---|---|---|
+| 9 | Check session and role on the server for every function, use httpOnly cookies, validate input with Zod | `src/server/middleware.ts`, `src/server/session.ts`, `src/server/validation.ts`, all of `src/server/` | Done |
+| 9b | Account and entry follow-ups: admin password reset, login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
+| 10 | Use one tested balance calculation everywhere (needs the decision below) | `src/server/reports.ts`, `src/server/dashboard.ts` | |
+| 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/db/schema.ts` | |
+| 12 | Bulk meals: fill the month, set a day for everyone, copy the previous day | `src/server/meals.ts` (`generateMeals`), `src/components/meals-grid.tsx` | |
+| 13 | New-month wizard that carries over rents, balances and credits | `src/routes/months.index.tsx`, `src/server/rents.ts`, `src/server/previousBalances.ts` | |
+| 14 | Approval inbox with a count in the navigation | new `src/routes/approvals.tsx`, `src/routes/__root.tsx` | |
+| 15 | Role-based dashboard: "My balance" for members, "Needs attention" for managers | `src/routes/index.tsx` | |
+| 16 | Mobile day view for meals, card layouts for tables, accessible dialogs and tabs from Base UI | `src/components/meals-grid.tsx`, `src/components/reports-tab.tsx`, `src/components/ui/dialog.tsx`, `src/components/ui/tabs.tsx` | |
+
+### Who can do what
+
+The server enforces this on every request.
+
+| Action | Member | Month's manager | Admin |
+|---|---|---|---|
+| View months, entries, members and reports | Yes | Yes | Yes |
+| Add or change own meals, today onward | Needs approval | Yes | Yes |
+| Add bazar and expenses | Needs approval | Yes | Yes |
+| Change other meals, including past dates | No | Yes | Yes |
+| Approve, reject, edit or delete entries | No | Yes | Yes |
+| Add deposits, rents and previous balances | No | Yes | Yes |
+| Manage members, months and managers | No | No | Yes |
+
+Entries in a closed month can't be changed by anyone until an admin reopens it. Banned and deleted members lose access immediately.
 
 ### Long-term additions
 
@@ -93,7 +110,8 @@ Either the final figure includes everything, or food and rent are settled separa
 | Meals are entered one dialog at a time: 180 dialogs for six members over 30 days | 12 |
 | Rents and previous balances are retyped every month, and credits can't be entered | 13 |
 | Managers have to hunt for pending items | 14 |
-| No admin password reset, and banned members can still log in | 9 |
-| Entries can be dated outside their month, and amounts can be 0 | 9 |
+| No admin password reset | 9b |
+| Banned members can still log in | 9 |
+| Bazar, expenses and deposits can be dated outside their month, and amounts can be 0 | 9b |
 | Submitting the login form before the page finishes loading puts the username and password in the URL | 9 |
-| Every page load logs a server/client HTML mismatch (hydration) error | 9 |
+| Every page load logs a server/client HTML mismatch (hydration) error; the likely cause is a button nested in a button in `src/components/theme-toggle.tsx` | 16 |

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { User, Shield, Utensils, Coins, Receipt, TrendingUp, TrendingDown, Monitor, Smartphone, Globe, Trash2, Key, LogOut, Loader2 } from 'lucide-react'
 import { useMonths, useMonthlyReport, useMembers } from '@/api/hooks'
-import { useAuthStore } from '@/store/auth'
+import { useUser } from '@/lib/session'
 import { changePasswordServerFn, listSessionsServerFn, revokeSessionServerFn, revokeOtherSessionsServerFn } from '@/server/auth'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -30,9 +30,6 @@ export const Route = createFileRoute('/profile')({
 
 type Session = {
   id: number
-  token: string
-  expiresAt: string
-  ipAddress: string | null
   userAgent: string | null
   createdAt: string
   lastActiveAt: string
@@ -40,11 +37,9 @@ type Session = {
 }
 
 function ProfilePage() {
-  const user = useAuthStore((s) => s.user)
-  const token = useAuthStore((s) => s.token)
+  const user = useUser()
   const { data: months, isLoading: monthsLoading } = useMonths()
   const { data: members } = useMembers()
-  const logout = useAuthStore((s) => s.logout)
 
   const member = members?.find((m) => m.id === user?.memberId)
 
@@ -104,9 +99,6 @@ function ProfilePage() {
 }
 
 function ChangePasswordCard() {
-  const user = useAuthStore((s) => s.user)
-  const token = useAuthStore((s) => s.token)
-  const logout = useAuthStore((s) => s.logout)
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
@@ -116,7 +108,6 @@ function ChangePasswordCard() {
 
   const handleSubmit = async () => {
     setError('')
-    if (!token) return
     if (newPassword.length < 6) {
       setError('Password must be at least 6 characters')
       return
@@ -128,7 +119,7 @@ function ChangePasswordCard() {
 
     setLoading(true)
     try {
-      await changePasswordServerFn({ data: { currentPassword, newPassword, token } })
+      await changePasswordServerFn({ data: { currentPassword, newPassword } })
       toast.success('Password changed. Other sessions have been revoked.')
       setOpen(false)
       setCurrentPassword('')
@@ -184,8 +175,6 @@ function ChangePasswordCard() {
 }
 
 function SessionsCard() {
-  const token = useAuthStore((s) => s.token)
-  const logout = useAuthStore((s) => s.logout)
   const [sessions, setSessions] = useState<Session[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -193,12 +182,11 @@ function SessionsCard() {
   const [revokeAllTarget, setRevokeAllTarget] = useState(false)
 
   const fetchSessions = async () => {
-    if (!token) return
     setLoading(true)
     setFailed(false)
     try {
-      const data = await listSessionsServerFn({ data: { token } })
-      setSessions(data as Session[])
+      const data = await listSessionsServerFn()
+      setSessions(data)
     } catch {
       setFailed(true)
     } finally {
@@ -211,9 +199,8 @@ function SessionsCard() {
   })
 
   const handleRevoke = async (sessionId: number) => {
-    if (!token) return
     try {
-      await revokeSessionServerFn({ data: { token, sessionId } })
+      await revokeSessionServerFn({ data: { sessionId } })
       toast.success('Session revoked')
       await fetchSessions()
     } catch {
@@ -223,9 +210,8 @@ function SessionsCard() {
   }
 
   const handleRevokeAll = async () => {
-    if (!token) return
     try {
-      await revokeOtherSessionsServerFn({ data: { token } })
+      await revokeOtherSessionsServerFn()
       toast.success('Other sessions revoked')
       await fetchSessions()
     } catch {
@@ -346,7 +332,7 @@ function SessionsCard() {
 }
 
 function MyMonthReports() {
-  const user = useAuthStore((s) => s.user)
+  const user = useUser()
   const { data: months, isLoading: monthsLoading, isLoadingError, refetch } = useMonths()
 
   const sorted = [...(months ?? [])].sort((a, b) => b.year - a.year || b.monthNo - a.monthNo)

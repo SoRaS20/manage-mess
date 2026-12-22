@@ -1,8 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, sql, isNull } from 'drizzle-orm'
+import { z } from 'zod'
 import { db } from '../db'
 import { months, members, meals, bazar, expenses, deposits, rents, previousBalances } from '../db/schema'
+import { requireUser } from './middleware'
 import { round2, dailyCount } from './utils'
+import { id, input, isoDate, monthInput } from './validation'
 
 async function mealCountFor(memberId: number, monthId: number): Promise<number> {
   const rows = await db.query.meals.findMany({
@@ -217,7 +220,8 @@ async function buildBalance(memberId: number, memberName: string, monthId: numbe
 }
 
 export const getMonthlyReport = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(monthInput)
   .handler(async ({ data }) => {
     const [month] = await db.select().from(months).where(eq(months.id, data.monthId)).limit(1)
     if (!month) return null
@@ -322,7 +326,8 @@ export const getMonthlyReport = createServerFn({ method: 'GET' as const })
   })
 
 export const getDailyReport = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number; date: string }) => data)
+  .middleware([requireUser])
+  .validator(input(z.object({ monthId: id, date: isoDate })))
   .handler(async ({ data }) => {
     const dayMeals = await db.query.meals.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), eq(t.recordDate, data.date), eq(t.status, 'approved'), isNull(t.deletedAt)),
@@ -363,7 +368,8 @@ export const getDailyReport = createServerFn({ method: 'GET' as const })
   })
 
 export const getMemberReport = createServerFn({ method: 'GET' as const })
-  .validator((data: { memberId: number; monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(input(z.object({ memberId: id, monthId: id })))
   .handler(async ({ data }) => {
     const [member] = await db.select().from(members).where(and(eq(members.id, data.memberId), isNull(members.deletedAt))).limit(1)
     if (!member) return null

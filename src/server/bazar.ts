@@ -1,11 +1,18 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, asc, isNull } from 'drizzle-orm'
+import { z } from 'zod'
 import { db } from '../db'
 import { bazar } from '../db/schema'
-import { assertMonthOpen } from './utils'
+import { assertCanManageEntry, reviewEntry, softDeleteEntry } from './entries'
+import { requireUser } from './middleware'
+import { assertMonthOpen, canManage } from './utils'
+import { amount, description, id, idInput, input, isoDate, monthInput } from './validation'
+
+const bazarFields = z.object({ memberId: id, amount, description, bazarDate: isoDate })
 
 export const listBazarByMonth = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(monthInput)
   .handler(async ({ data }) => {
     const rows = await db.query.bazar.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
@@ -31,19 +38,10 @@ export const listBazarByMonth = createServerFn({ method: 'GET' as const })
   })
 
 export const createBazar = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: {
-      memberId: number
-      monthId: number
-      amount: number
-      description?: string
-      bazarDate: string
-      status?: string
-      userId?: number
-    }) => data,
-  )
-  .handler(async ({ data }) => {
-    await assertMonthOpen(data.monthId)
+  .middleware([requireUser])
+  .validator(input(bazarFields.extend({ monthId: id })))
+  .handler(async ({ data, context }) => {
+    const month = await assertMonthOpen(data.monthId)
     const [created] = await db
       .insert(bazar)
       .values({
@@ -52,76 +50,43 @@ export const createBazar = createServerFn({ method: 'POST' as const })
         amount: String(data.amount),
         description: data.description || null,
         bazarDate: data.bazarDate,
-        status: data.status || 'approved',
-        createdBy: data.userId ?? null,
+        // Entries from ordinary members wait for the manager.
+        status: canManage(context.user, month) ? 'approved' : 'pending',
+        createdBy: context.user.id,
       })
       .returning()
     return created
   })
 
 export const updateBazar = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: {
-      id: number
-      memberId?: number
-      amount?: number
-      description?: string
-      bazarDate?: string
-      userId?: number
-    }) => data,
-  )
-  .handler(async ({ data }) => {
-    const { id, userId, ...fields } = data
-    const [existing] = await db.select().from(bazar).where(eq(bazar.id, id)).limit(1)
-    if (!existing) throw new Error('Bazar entry not found')
-    await assertMonthOpen(existing.monthId)
+  .middleware([requireUser])
+  .validator(input(bazarFields.partial().extend({ id })))
+  .handler(async ({ data, context }) => {
+    const { id, ...fields } = data
+    await assertCanManageEntry(context.user, bazar, id)
 
     const updateData: Record<string, unknown> = {}
     if (fields.memberId !== undefined) updateData.memberId = fields.memberId
     if (fields.amount !== undefined) updateData.amount = String(fields.amount)
     if (fields.description !== undefined) updateData.description = fields.description || null
     if (fields.bazarDate !== undefined) updateData.bazarDate = fields.bazarDate
-    updateData.updatedBy = userId ?? null
+    updateData.updatedBy = context.user.id
 
     const [updated] = await db.update(bazar).set(updateData).where(eq(bazar.id, id)).returning()
     return updated
   })
 
 export const approveBazar = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(bazar).where(eq(bazar.id, data.id)).limit(1)
-    if (!existing) throw new Error('Bazar entry not found')
-    await assertMonthOpen(existing.monthId)
-
-    const [updated] = await db
-      .update(bazar)
-      .set({ status: 'approved', approvedBy: data.approvedBy, approvedAt: new Date(), updatedBy: data.userId ?? null })
-      .where(eq(bazar.id, data.id))
-      .returning()
-    return updated
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => reviewEntry(context.user, bazar, data.id, 'approved'))
 
 export const rejectBazar = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; approvedBy: number | null; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(bazar).where(eq(bazar.id, data.id)).limit(1)
-    if (!existing) throw new Error('Bazar entry not found')
-    await assertMonthOpen(existing.monthId)
-
-    const [updated] = await db
-      .update(bazar)
-      .set({ status: 'rejected', approvedBy: data.approvedBy, approvedAt: new Date(), updatedBy: data.userId ?? null })
-      .where(eq(bazar.id, data.id))
-      .returning()
-    return updated
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => reviewEntry(context.user, bazar, data.id, 'rejected'))
 
 export const deleteBazar = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(bazar).where(eq(bazar.id, data.id)).limit(1)
-    if (existing) await assertMonthOpen(existing.monthId)
-    await db.update(bazar).set({ deletedAt: new Date(), deletedBy: data.userId ?? null }).where(eq(bazar.id, data.id))
-    return { success: true }
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => softDeleteEntry(context.user, bazar, data.id))

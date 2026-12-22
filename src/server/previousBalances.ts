@@ -1,11 +1,18 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, asc, isNull } from 'drizzle-orm'
+import { z } from 'zod'
 import { db } from '../db'
 import { previousBalances } from '../db/schema'
-import { assertMonthOpen } from './utils'
+import { assertCanManageEntry, softDeleteEntry } from './entries'
+import { requireUser } from './middleware'
+import { assertCanManageMonth } from './utils'
+import { amount, description, id, idInput, input, monthInput } from './validation'
+
+const balanceFields = z.object({ memberId: id, monthId: id, amount, description })
 
 export const listPreviousBalancesByMonth = createServerFn({ method: 'GET' as const })
-  .validator((data: { monthId: number }) => data)
+  .middleware([requireUser])
+  .validator(monthInput)
   .handler(async ({ data }) => {
     const rows = await db.query.previousBalances.findMany({
       where: (t, { and }) => and(eq(t.monthId, data.monthId), isNull(t.deletedAt)),
@@ -27,11 +34,10 @@ export const listPreviousBalancesByMonth = createServerFn({ method: 'GET' as con
   })
 
 export const createPreviousBalance = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: { memberId: number; monthId: number; amount: number; description?: string; userId?: number }) => data,
-  )
-  .handler(async ({ data }) => {
-    await assertMonthOpen(data.monthId)
+  .middleware([requireUser])
+  .validator(input(balanceFields))
+  .handler(async ({ data, context }) => {
+    await assertCanManageMonth(context.user, data.monthId)
 
     // Check for existing (including soft-deleted) to handle unique index and allow restore
     const [existing] = await db
@@ -48,7 +54,7 @@ export const createPreviousBalance = createServerFn({ method: 'POST' as const })
           .set({
             amount: String(data.amount),
             description: data.description || null,
-            updatedBy: data.userId ?? null,
+            updatedBy: context.user.id,
             deletedAt: null,
             deletedBy: null,
           })
@@ -59,7 +65,7 @@ export const createPreviousBalance = createServerFn({ method: 'POST' as const })
       // Update existing active row
       const [updated] = await db
         .update(previousBalances)
-        .set({ amount: String(data.amount), description: data.description || null, updatedBy: data.userId ?? null })
+        .set({ amount: String(data.amount), description: data.description || null, updatedBy: context.user.id })
         .where(eq(previousBalances.id, existing.id))
         .returning()
       return updated
@@ -74,7 +80,7 @@ export const createPreviousBalance = createServerFn({ method: 'POST' as const })
           monthId: data.monthId,
           amount: String(data.amount),
           description: data.description || null,
-          createdBy: data.userId ?? null,
+          createdBy: context.user.id,
         })
         .returning()
       return created
@@ -92,7 +98,7 @@ export const createPreviousBalance = createServerFn({ method: 'POST' as const })
             .set({
               amount: String(data.amount),
               description: data.description || null,
-              updatedBy: data.userId ?? null,
+              updatedBy: context.user.id,
               deletedAt: null,
               deletedBy: null,
             })
@@ -106,31 +112,27 @@ export const createPreviousBalance = createServerFn({ method: 'POST' as const })
   })
 
 export const updatePreviousBalance = createServerFn({ method: 'POST' as const })
-  .validator(
-    (data: { id: number; memberId?: number; monthId?: number; amount?: number; description?: string; userId?: number }) => data,
-  )
-  .handler(async ({ data }) => {
-    const { id, userId, ...fields } = data
-    const [existing] = await db.select().from(previousBalances).where(eq(previousBalances.id, id)).limit(1)
-    if (!existing) throw new Error('Previous balance not found')
-    await assertMonthOpen(existing.monthId)
+  .middleware([requireUser])
+  .validator(input(balanceFields.partial().extend({ id })))
+  .handler(async ({ data, context }) => {
+    const { id, ...fields } = data
+    const existing = await assertCanManageEntry(context.user, previousBalances, id)
+
+    // Moving an entry needs access to the month it lands in too.
+    if (fields.monthId !== undefined && fields.monthId !== existing.monthId) await assertCanManageMonth(context.user, fields.monthId)
 
     const updateData: Record<string, unknown> = {}
     if (fields.memberId !== undefined) updateData.memberId = fields.memberId
     if (fields.monthId !== undefined) updateData.monthId = fields.monthId
     if (fields.amount !== undefined) updateData.amount = String(fields.amount)
     if (fields.description !== undefined) updateData.description = fields.description || null
-    updateData.updatedBy = userId ?? null
+    updateData.updatedBy = context.user.id
 
     const [updated] = await db.update(previousBalances).set(updateData).where(eq(previousBalances.id, id)).returning()
     return updated
   })
 
 export const deletePreviousBalance = createServerFn({ method: 'POST' as const })
-  .validator((data: { id: number; userId?: number }) => data)
-  .handler(async ({ data }) => {
-    const [existing] = await db.select().from(previousBalances).where(eq(previousBalances.id, data.id)).limit(1)
-    if (existing) await assertMonthOpen(existing.monthId)
-    await db.update(previousBalances).set({ deletedAt: new Date(), deletedBy: data.userId ?? null }).where(eq(previousBalances.id, data.id))
-    return { success: true }
-  })
+  .middleware([requireUser])
+  .validator(idInput)
+  .handler(({ data, context }) => softDeleteEntry(context.user, previousBalances, data.id))

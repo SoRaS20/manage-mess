@@ -4,7 +4,7 @@ import { zodValidator } from '@tanstack/zod-adapter'
 import { CalendarDays, Lock, LockOpen } from 'lucide-react'
 import { z } from 'zod'
 import { useCloseMonth, useMonth, useMembers, useReopenMonth, useSetManager } from '@/api/hooks'
-import { useAuthStore } from '@/store/auth'
+import { useUser } from '@/lib/session'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { MealsGrid } from '@/components/meals-grid'
 import { LedgerFeed } from '@/components/ledger-feed'
@@ -66,7 +66,7 @@ function MonthDetailPage() {
   const reopenMonth = useReopenMonth()
   const setManager = useSetManager()
 
-  const user = useAuthStore((s) => s.user)
+  const user = useUser()
   const isAdmin = user?.role === 'ADMIN'
 
   const [closeConfirm, setCloseConfirm] = useState(false)
