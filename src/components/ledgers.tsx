@@ -66,8 +66,8 @@ const EXPENSE_CATEGORIES: Array<{ value: ExpenseCategory; label: string }> = [
 ]
 
 const EXPENSE_TYPES: Array<{ value: ExpenseType; label: string }> = [
-  { value: 'billable', label: 'Billable (wifi, current etc) — split equally' },
-  { value: 'regular', label: 'Regular — daily/other' },
+  { value: 'billable', label: 'Billable (wifi, electricity etc)' },
+  { value: 'regular', label: 'Regular (daily and other costs)' },
 ]
 
 const amountRule = (v: string) => {
@@ -431,7 +431,7 @@ export function ExpensesLedger({ monthId, closed, managerId }: { monthId: number
   return (
     <LedgerShell
       title="Expenses"
-      description="Two types: Regular (daily) & Billable (wifi, current etc) — Billable split equally. Total Pay = Billable share + Previous Balance + Rent."
+      description="Billable (wifi, electricity) and regular (daily) costs, both split equally. Whoever paid gets credit for it."
       addLabel="Add expense"
       onAdd={() => setDialog({ open: true, edit: null })}
       disabled={closed}
@@ -623,7 +623,7 @@ function ExpenseDialog({
             ))}
           </SelectContent>
         </Select>
-        <p className="mt-1 text-[11px] text-muted-foreground">Billable = wifi, current/electricity etc — divided equally and counted in Total Pay. Regular = other daily costs.</p>
+        <p className="mt-1 text-[11px] text-muted-foreground">Both types are split equally between members.</p>
       </Field>
       <Field label="Description" error={form.formState.errors.description?.message}>
         <Input {...form.register('description')} placeholder="e.g. Electricity bill" />
@@ -950,7 +950,7 @@ export function PreviousBalancesLedger({ monthId, closed, managerId }: { monthId
   return (
     <LedgerShell
       title="Previous Balances"
-      description="Dues carried from previous month — added to Total Pay (Gross = Billable share + Previous Balance + Rent)."
+      description="Dues carried from the previous month, added to what each member owes."
       addLabel="Add previous balance"
       onAdd={() => setDialog({ open: true, edit: null })}
       disabled={closed || !isManagerOrAdmin}

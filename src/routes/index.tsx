@@ -4,6 +4,7 @@ import { ArrowRight, Banknote, CalendarDays, Coins, FileText, FlaskConical, Rece
 import { z } from 'zod'
 import { useDashboard, useMonthlyReport, useMonths } from '@/api/hooks'
 import { MonthSelect } from '@/components/month-select'
+import { NetDue } from '@/components/net-due'
 import { QueryError } from '@/components/query-state'
 import { StatCard } from '@/components/stat-card'
 import { Badge } from '@/components/ui/badge'
@@ -18,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { formatNumber, formatTaka, monthLabel } from '@/lib/format'
+import { NET_DUE_FORMULA, formatNumber, formatTaka, monthLabel } from '@/lib/format'
 
 const dashboardSearchSchema = z.object({
   monthId: z.number().optional(),
@@ -110,7 +111,7 @@ function DashboardPage() {
           <StatCard
             title="Billable share / member"
             value={dashboard ? formatTaka(dashboard.billableSharePerMember) : '—'}
-            description={`Billable only (wifi etc) ÷ ${dashboard?.memberCount ?? 0} members`}
+            description={`Billable only (wifi etc) ÷ ${dashboard?.sharingCount ?? 0} members`}
             icon={<Receipt className="size-5" />}
             iconBg="bg-violet-500/10 text-violet-600 dark:text-violet-400"
             loading={isLoading}
@@ -118,7 +119,7 @@ function DashboardPage() {
           <StatCard
             title="Regular share / member"
             value={dashboard ? formatTaka(dashboard.regularSharePerMember) : '—'}
-            description="Regular expenses ÷ active members"
+            description={`Regular expenses ÷ ${dashboard?.sharingCount ?? 0} members`}
             icon={<Receipt className="size-5" />}
             iconBg="bg-amber-500/10 text-amber-600 dark:text-amber-400"
             loading={isLoading}
@@ -141,7 +142,7 @@ function DashboardPage() {
           <StatCard
             title="Expense share (all) / member"
             value={dashboard ? formatTaka(dashboard.expenseSharePerMember) : '—'}
-            description={`Total expenses ÷ ${dashboard?.memberCount ?? 0} members`}
+            description={`Total expenses ÷ ${dashboard?.sharingCount ?? 0} members`}
             icon={<Receipt className="size-5" />}
             iconBg="bg-muted"
             loading={isLoading}
@@ -237,8 +238,8 @@ function DashboardPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Member balances — Total Pay = Billable + Previous + Rent</CardTitle>
-          <CardDescription>Individual summary: Gross Pay = billable share + previous balance + rent. Net Due = Gross − deposit.</CardDescription>
+          <CardTitle className="text-base">Member balances</CardTitle>
+          <CardDescription>{NET_DUE_FORMULA}</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {reportLoading ? (
@@ -255,13 +256,13 @@ function DashboardPage() {
                 <TableRow>
                   <TableHead>Member</TableHead>
                   <TableHead className="text-right">Meals</TableHead>
-                  <TableHead className="text-right">Billable</TableHead>
-                  <TableHead className="text-right">Prev</TableHead>
+                  <TableHead className="text-right">Meal cost</TableHead>
+                  <TableHead className="text-right">Expense share</TableHead>
                   <TableHead className="text-right">Rent</TableHead>
-                  <TableHead className="text-right">Gross Pay</TableHead>
-                  <TableHead className="text-right">Deposit</TableHead>
-                  <TableHead className="text-right">Net Due</TableHead>
-                  <TableHead className="text-right">Balance</TableHead>
+                  <TableHead className="text-right">Previous</TableHead>
+                  <TableHead className="text-right">Total charges</TableHead>
+                  <TableHead className="text-right">Paid</TableHead>
+                  <TableHead className="text-right">Net due</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -269,15 +270,13 @@ function DashboardPage() {
                   <TableRow key={m.memberId}>
                     <TableCell className="font-medium">{m.memberName}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatNumber(m.meals)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-violet-600">{formatTaka(m.billableShare)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-orange-600">{formatTaka(m.previousBalance)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatTaka(m.mealCost)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatTaka(m.expenseShare)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatTaka(m.rent)}</TableCell>
-                    <TableCell className="text-right tabular-nums font-semibold">{formatTaka(m.grossPayable)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-purple-600">{formatTaka(m.deposit)}</TableCell>
-                    <TableCell className={`text-right font-bold tabular-nums ${m.netDue <= 0 ? 'text-emerald-600' : 'text-destructive'}`}>{formatTaka(m.netDue)}</TableCell>
-                    <TableCell className={`text-right font-medium tabular-nums ${m.balance >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                      {formatTaka(m.balance)}
-                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{formatTaka(m.previousBalance)}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">{formatTaka(m.totalCharges)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatTaka(m.totalPaid)}</TableCell>
+                    <TableCell className="text-right"><NetDue amount={m.netDue} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>

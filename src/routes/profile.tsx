@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { User, Shield, Utensils, Coins, Receipt, TrendingUp, TrendingDown, Monitor, Smartphone, Globe, Trash2, Key, LogOut, Loader2 } from 'lucide-react'
+import { User, Shield, Utensils, Coins, Receipt, Monitor, Smartphone, Globe, Trash2, Key, LogOut, Loader2 } from 'lucide-react'
 import { useMonths, useMonthlyReport, useMembers } from '@/api/hooks'
 import { useUser } from '@/lib/session'
 import { changePasswordServerFn, listSessionsServerFn, revokeSessionServerFn, revokeOtherSessionsServerFn } from '@/server/auth'
@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field, FormDialog } from '@/components/form-dialog'
+import { NetDue } from '@/components/net-due'
 import { QueryError } from '@/components/query-state'
 import { monthLabel, formatTaka, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -401,7 +402,7 @@ function MonthRow({ monthId, year, monthNo, memberId }: { monthId: number; year:
             </div>
             <div>
               <div className="font-medium">{monthLabel(year, monthNo)}</div>
-              <div className="text-xs text-muted-foreground">{formatNumber(me.meals)} meals · rate {formatTaka(me.mealRate)}</div>
+              <div className="text-xs text-muted-foreground">{formatNumber(me.meals)} meals · rate {formatTaka(report.summary.mealRate)}</div>
             </div>
           </div>
 
@@ -418,22 +419,18 @@ function MonthRow({ monthId, year, monthNo, memberId }: { monthId: number; year:
               <Coins className="size-3.5 text-emerald-500" />
               <span className="tabular-nums">{formatTaka(me.deposit)}</span>
             </div>
-            <div className={cn('flex items-center gap-1.5 font-semibold', me.balance >= 0 ? 'text-emerald-600' : 'text-destructive')}>
-              {me.balance >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
-              <span className="tabular-nums">{formatTaka(me.balance)}</span>
-            </div>
+            <NetDue amount={me.netDue} />
           </div>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-4">
           <div>Meal cost: <span className="tabular-nums text-foreground">{formatTaka(me.mealCost)}</span></div>
-          <div>Exp share: <span className="tabular-nums text-foreground">{formatTaka(me.expenseShare)}</span></div>
-          <div>Bazar contrib: <span className="tabular-nums text-blue-600">{formatTaka(me.bazarContribution)}</span></div>
-          <div>Exp contrib: <span className="tabular-nums text-blue-600">{formatTaka(me.expenseContribution)}</span></div>
-          <div>Food balance: <span className={cn('tabular-nums font-medium', me.foodBalance >= 0 ? 'text-emerald-600' : 'text-destructive')}>{formatTaka(me.foodBalance)}</span></div>
+          <div>Expense share: <span className="tabular-nums text-foreground">{formatTaka(me.expenseShare)}</span></div>
+          <div>Bazar paid: <span className="tabular-nums text-blue-600">{formatTaka(me.bazarContribution)}</span></div>
+          <div>Bills paid: <span className="tabular-nums text-blue-600">{formatTaka(me.expenseContribution)}</span></div>
+          <div>Previous balance: <span className="tabular-nums text-foreground">{formatTaka(me.previousBalance)}</span></div>
           <div>Rent: <span className="tabular-nums text-foreground">{formatTaka(me.rent)}</span></div>
           <div>Deposit: <span className="tabular-nums text-purple-600">{formatTaka(me.deposit)}</span></div>
-          <div>Rent balance: <span className={cn('tabular-nums font-medium', me.rentBalance >= 0 ? 'text-emerald-600' : 'text-destructive')}>{formatTaka(me.rentBalance)}</span></div>
         </div>
       </CardContent>
     </Card>

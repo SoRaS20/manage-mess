@@ -5,6 +5,7 @@ import {
   useMembers,
   useMonthlyReport,
 } from '@/api/hooks'
+import { NetDue } from '@/components/net-due'
 import { QueryError } from '@/components/query-state'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -24,9 +25,48 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { formatDate, formatNumber, formatTaka, todayISO } from '@/lib/format'
+import { NET_DUE_FORMULA, formatDate, formatNumber, formatTaka, todayISO } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+
+type MonthlyReport = NonNullable<ReturnType<typeof useMonthlyReport>['data']>
+type MemberBalance = MonthlyReport['members'][number]
+type ReportField = Exclude<keyof MonthlyReport['totals'], 'netDue'>
+
+const REPORT_COLUMNS: Array<{ field: ReportField; label: string; isTotal?: boolean }> = [
+  { field: 'meals', label: 'Meals' },
+  { field: 'mealCost', label: 'Meal cost' },
+  { field: 'regularShare', label: 'Regular share' },
+  { field: 'billableShare', label: 'Billable share' },
+  { field: 'rent', label: 'Rent' },
+  { field: 'previousBalance', label: 'Previous balance' },
+  { field: 'totalCharges', label: 'Total charges', isTotal: true },
+  { field: 'bazarContribution', label: 'Bazar paid' },
+  { field: 'expenseContribution', label: 'Bills paid' },
+  { field: 'deposit', label: 'Deposit' },
+  { field: 'totalPaid', label: 'Total paid', isTotal: true },
+]
+
+const formatCell = (field: ReportField, value: number) => (field === 'meals' ? formatNumber(value) : formatTaka(value))
+
+/** The report columns again, as a list for one member. */
+function MemberStatement({ balance }: { balance: MemberBalance }) {
+  return (
+    <dl className="text-sm">
+      {REPORT_COLUMNS.map((c) => (
+        <div key={c.field} className={cn('flex justify-between gap-4 py-1.5', c.isTotal && 'mb-2 border-t font-semibold')}>
+          <dt className={cn(!c.isTotal && 'text-muted-foreground')}>{c.label}</dt>
+          <dd className="tabular-nums">{formatCell(c.field, balance[c.field])}</dd>
+        </div>
+      ))}
+      <div className="flex items-center justify-between gap-4 rounded-lg bg-muted p-3">
+        <dt className="font-semibold">Net due</dt>
+        <dd><NetDue amount={balance.netDue} className="text-lg" /></dd>
+      </div>
+    </dl>
+  )
+}
 
 export function ReportsTab({ monthId }: { monthId: number }) {
   const { data: report, isLoading, isLoadingError, refetch } = useMonthlyReport(monthId)
@@ -52,18 +92,14 @@ export function ReportsTab({ monthId }: { monthId: number }) {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Monthly report — Total Pay = Billable share + Previous Balance + Rent</CardTitle>
-          <CardDescription>
-            Per-member breakdown. Billable = wifi, current etc (split equally).{' '}
-            {report
-              ? `Totals: billable ${formatTaka(report.summary.totalBillableExpenses)} · regular ${formatTaka(report.summary.totalRegularExpenses)} · prevBal ${formatTaka(report.summary.totalPreviousBalances)} · rent ${formatTaka(report.totals.rent)} · grossPay ${formatTaka(report.totals.grossPayable)} · netDue ${formatTaka(report.totals.netDue)} · netBal ${formatTaka(report.totals.netBalance)}`
-              : '—'}
-          </CardDescription>
+          <CardTitle className="text-base">Monthly report</CardTitle>
+          <CardDescription>What each member was charged, what they paid, and what is left.</CardDescription>
           {report?.summary ? (
             <div className="mt-2 flex flex-wrap gap-2 text-xs">
-              <Badge variant="outline">Billable share/member: {formatTaka(report.summary.billableSharePerMember)}</Badge>
-              <Badge variant="outline">Regular share/member: {formatTaka(report.summary.regularSharePerMember)}</Badge>
-              <Badge variant="secondary">{report.summary.memberCount} active members</Badge>
+              <Badge variant="outline">Meal rate: {formatTaka(report.summary.mealRate)}</Badge>
+              <Badge variant="outline">Billable share: {formatTaka(report.summary.billableSharePerMember)}</Badge>
+              <Badge variant="outline">Regular share: {formatTaka(report.summary.regularSharePerMember)}</Badge>
+              <Badge variant="secondary">Expenses split between {report.summary.sharingCount} members</Badge>
             </div>
           ) : null}
         </CardHeader>
@@ -75,65 +111,35 @@ export function ReportsTab({ monthId }: { monthId: number }) {
               <TableHeader>
                 <TableRow className="bg-muted/50">
                   <TableHead className="font-semibold">Member</TableHead>
-                  <TableHead className="text-right font-semibold">Meals</TableHead>
-                  <TableHead className="text-right font-semibold">Meal cost</TableHead>
-                  <TableHead className="text-right font-semibold">Reg share</TableHead>
-                  <TableHead className="text-right font-semibold">Billable share</TableHead>
-                  <TableHead className="text-right font-semibold">Prev bal</TableHead>
-                  <TableHead className="text-right font-semibold">Bazar</TableHead>
-                  <TableHead className="text-right font-semibold">Exp contrib</TableHead>
-                  <TableHead className="text-right font-semibold">Food bal</TableHead>
-                  <TableHead className="text-right font-semibold">Rent</TableHead>
-                  <TableHead className="text-right font-semibold">Rent dep</TableHead>
-                  <TableHead className="text-right font-semibold">Gross Pay</TableHead>
-                  <TableHead className="text-right font-semibold">Net Due</TableHead>
-                  <TableHead className="text-right font-semibold">Net bal</TableHead>
+                  <TableHead className="text-right font-semibold">Net due</TableHead>
+                  {REPORT_COLUMNS.map((c) => (
+                    <TableHead key={c.field} className="text-right font-semibold">{c.label}</TableHead>
+                  ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {report.members.map((m) => (
                   <TableRow key={m.memberId} className="transition-colors hover:bg-muted/30">
                     <TableCell className="font-medium">{m.memberName}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatNumber(m.meals)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatTaka(m.mealCost)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-amber-600">{formatTaka(m.regularShare)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-violet-600 font-medium">{formatTaka(m.billableShare)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-orange-600">{formatTaka(m.previousBalance)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-blue-600">{formatTaka(m.bazarContribution)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-blue-600">{formatTaka(m.expenseContribution)}</TableCell>
-                    <TableCell className={`text-right font-semibold tabular-nums ${m.foodBalance >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                      {formatTaka(m.foodBalance)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{formatTaka(m.rent)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-purple-600">{formatTaka(m.deposit)}</TableCell>
-                    <TableCell className="text-right tabular-nums font-semibold bg-violet-50 dark:bg-violet-950/20">{formatTaka(m.grossPayable)}</TableCell>
-                    <TableCell className={`text-right tabular-nums font-bold ${m.netDue <= 0 ? 'text-emerald-600' : 'text-destructive'}`}>{formatTaka(m.netDue)}</TableCell>
-                    <TableCell className={`text-right font-bold tabular-nums ${m.balance >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                      {formatTaka(m.balance)}
-                    </TableCell>
+                    <TableCell className="text-right"><NetDue amount={m.netDue} /></TableCell>
+                    {REPORT_COLUMNS.map((c) => (
+                      <TableCell key={c.field} className={cn('text-right tabular-nums', c.isTotal && 'bg-muted/40 font-semibold')}>
+                        {formatCell(c.field, m[c.field])}
+                      </TableCell>
+                    ))}
                   </TableRow>
                 ))}
               </TableBody>
               <TableFooter>
                 <TableRow className="font-medium">
-                  <TableCell colSpan={3} className="text-xs">Totals</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.regularExpenses)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.billableExpenses)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.previousBalances)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.bazarContributions)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.expenseContributions)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.foodBalances)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.rent)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.deposits)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.grossPayable)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.netDue)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-xs">{formatTaka(report.totals.netBalance)}</TableCell>
+                  <TableCell>Totals</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatTaka(report.totals.netDue)}</TableCell>
+                  {REPORT_COLUMNS.map((c) => (
+                    <TableCell key={c.field} className="text-right tabular-nums">{formatCell(c.field, report.totals[c.field])}</TableCell>
+                  ))}
                 </TableRow>
                 <TableRow>
-                  <TableCell colSpan={14} className="font-semibold text-[11px] leading-relaxed">
-                    Gross Pay (Total Pay) = Billable share + Previous Balance + Rent &nbsp;|&nbsp; Net Due = Gross Pay − Rent Deposit (amount still owed) <br />
-                    Food bal = (Bazar + Exp contrib) − (Meal cost + Total Exp share) &nbsp;|&nbsp; Rent bal = Rent dep − Rent &nbsp;|&nbsp; Net bal = Food + Rent bal
-                  </TableCell>
+                  <TableCell colSpan={REPORT_COLUMNS.length + 2} className="text-xs font-normal text-muted-foreground">{NET_DUE_FORMULA}</TableCell>
                 </TableRow>
               </TableFooter>
             </Table>
@@ -197,8 +203,8 @@ export function ReportsTab({ monthId }: { monthId: number }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Member report — Total Pay breakdown</CardTitle>
-            <CardDescription>Per-member breakdown for this month.</CardDescription>
+            <CardTitle className="text-base">Member report</CardTitle>
+            <CardDescription>One member's charges and payments for this month.</CardDescription>
             <Select items={members?.map((m) => ({ value: m.id, label: m.name }))} value={memberId} onValueChange={(v) => setMemberId(Number(v))}>
               <SelectTrigger className="max-w-56">
                 <SelectValue placeholder="Select member" />
@@ -219,67 +225,15 @@ export function ReportsTab({ monthId }: { monthId: number }) {
               <QueryError what="the member report" onRetry={refetchMember} />
             ) : !memberReport ? (
               <p className="py-6 text-center text-sm text-muted-foreground">Select a member.</p>
+            ) : !memberReport.balance ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">Nothing recorded for this member this month.</p>
             ) : (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="rounded-lg bg-muted p-3">
-                    <p className="text-xs text-muted-foreground">Meal cost</p>
-                    <p className="text-lg font-semibold tabular-nums">{formatTaka(memberReport.mealCost)}</p>
-                    <p className="text-[10px] text-muted-foreground">Reg share {formatTaka(memberReport.regularShare)} · Billable share {formatTaka(memberReport.billableShare)}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted p-3">
-                    <p className="text-xs text-muted-foreground">Bazar + Exp Contrib</p>
-                    <p className="text-lg font-semibold tabular-nums text-blue-600">{formatTaka(memberReport.bazarContribution + memberReport.expenseContribution)}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted p-3">
-                    <p className="text-xs text-muted-foreground">Food Balance</p>
-                    <p className={`text-lg font-semibold tabular-nums ${memberReport.foodBalance >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                      {formatTaka(memberReport.foodBalance)}
-                    </p>
-                  </div>
-                  <div className="rounded-lg bg-muted p-3">
-                    <p className="text-xs text-muted-foreground">Rent Cost</p>
-                    <p className="text-lg font-semibold tabular-nums text-muted-foreground">{formatTaka(memberReport.rent)}</p>
-                  </div>
-                  <div className="rounded-lg bg-violet-50 dark:bg-violet-950/20 p-3 border border-violet-200 dark:border-violet-800/30">
-                    <p className="text-xs text-violet-700 dark:text-violet-300">Previous Balance</p>
-                    <p className="text-lg font-semibold tabular-nums text-violet-700 dark:text-violet-300">{formatTaka(memberReport.previousBalance)}</p>
-                  </div>
-                  <div className="rounded-lg bg-violet-50 dark:bg-violet-950/20 p-3 border border-violet-200 dark:border-violet-800/30">
-                    <p className="text-xs text-violet-700 dark:text-violet-300">Billable Share</p>
-                    <p className="text-lg font-semibold tabular-nums text-violet-700 dark:text-violet-300">{formatTaka(memberReport.billableShare)}</p>
-                  </div>
-                  <div className="rounded-lg bg-primary/10 p-3 border border-primary/20 col-span-2">
-                    <p className="text-xs text-muted-foreground text-center">Gross Payable (Total Pay)</p>
-                    <p className="text-xs text-center text-muted-foreground">Billable + Previous + Rent</p>
-                    <p className="text-2xl font-bold tabular-nums text-center text-primary">{formatTaka(memberReport.grossPayable)}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted p-3">
-                    <p className="text-xs text-muted-foreground">Rent Deposit Paid</p>
-                    <p className="text-lg font-semibold tabular-nums text-purple-600">{formatTaka(memberReport.totalDeposit)}</p>
-                  </div>
-                  <div className={`rounded-lg p-3 border ${memberReport.netDue <= 0 ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/30' : 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/30'}`}>
-                    <p className="text-xs text-muted-foreground">Net Due (Gross − Deposit)</p>
-                    <p className={`text-lg font-bold tabular-nums ${memberReport.netDue <= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>{formatTaka(memberReport.netDue)}</p>
-                    <p className="text-[10px] text-muted-foreground">{memberReport.netDue <= 0 ? 'Paid / overpaid' : 'Still owed'}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted p-3">
-                    <p className="text-xs text-muted-foreground">Rent Balance</p>
-                    <p className={`text-lg font-semibold tabular-nums ${memberReport.rentBalance >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                      {formatTaka(memberReport.rentBalance)}
-                    </p>
-                  </div>
-                  <div className="col-span-2 rounded-lg bg-muted p-3">
-                    <p className="text-xs text-muted-foreground text-center">Net Balance (Food + Rent)</p>
-                    <p className={`text-2xl font-bold tabular-nums text-center ${memberReport.balance >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
-                      {formatTaka(memberReport.balance)}
-                    </p>
-                  </div>
-                </div>
-                {memberReport.meals.byDay.length > 0 ? (
+                <MemberStatement balance={memberReport.balance} />
+                {memberReport.mealsByDay.length > 0 ? (
                   <details className="text-sm">
                     <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                      Daily meal counts ({memberReport.meals.byDay.length} days)
+                      Daily meal counts ({memberReport.mealsByDay.length} days)
                     </summary>
                     <div className="mt-2 max-h-44 overflow-y-auto">
                       <Table>
@@ -290,7 +244,7 @@ export function ReportsTab({ monthId }: { monthId: number }) {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {memberReport.meals.byDay.map((d) => (
+                          {memberReport.mealsByDay.map((d) => (
                             <TableRow key={d.date}>
                               <TableCell>{formatDate(d.date)}</TableCell>
                               <TableCell className="text-right tabular-nums">{formatNumber(d.dailyCount)}</TableCell>

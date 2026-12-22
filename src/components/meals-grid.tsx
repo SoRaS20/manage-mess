@@ -121,7 +121,7 @@ export function MealsGrid({
       let breakfast = 0, lunch = 0, dinner = 0
       for (const member of memberCols) {
         const meal = byKey.get(`${member.id}:${dateKey(year, monthNo, d)}`)
-        if (meal) {
+        if (meal?.status === 'approved') {
           breakfast += meal.breakfastCount
           lunch += meal.lunchCount
           dinner += meal.dinnerCount
@@ -159,7 +159,7 @@ export function MealsGrid({
         <div>
           <h3 className="text-sm font-semibold tracking-tight">Daily meal register</h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Click B/L/D to cycle count (0 → 1 → 2 → 3 → 0). Click empty cell to add.
+            Click B/L/D to cycle count (0 → 1 → 2 → 3 → 0). Click empty cell to add. Totals count approved meals only.
           </p>
         </div>
         <div className="flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm">
@@ -319,7 +319,7 @@ export function MealsGrid({
                 {memberCols.map((member) => {
                   const total = days
                     .map((d) => byKey.get(`${member.id}:${dateKey(year, monthNo, d)}`))
-                    .filter((m): m is Meal => !!m && m.status !== 'rejected')
+                    .filter((m): m is Meal => m?.status === 'approved')
                     .reduce((sum, m) => sum + m.dailyCount, 0)
                   return (
                     <td key={member.id} className="sticky bottom-0 border-r border-t bg-muted/80 px-2 py-3 text-center backdrop-blur">

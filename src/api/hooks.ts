@@ -68,6 +68,10 @@ const invalidateMoneyForMonth = (queryClient: AppQueryClient, monthId: number, c
   ])
 }
 
+const invalidateMembers = (queryClient: AppQueryClient) => {
+  invalidateQueries(queryClient, [qk.members(), ['dashboard'], ['reports']])
+}
+
 // ── Queries ────────────────────────────────────────────
 export function useDashboard(monthId: number | undefined) {
   return useQuery({
@@ -209,19 +213,19 @@ export function useDeleteMeal(monthId: number) {
 
 export function useCreateMember() {
   const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member created', invalidate: () => queryClient.invalidateQueries({ queryKey: qk.members() }) })
+  const { onSuccess, onError } = useApiMutation({ success: 'Member created', invalidate: () => invalidateMembers(queryClient) })
   return useMutation({ mutationFn: (data: MemberPayload) => createMember({ data }), onSuccess, onError })
 }
 
 export function useUpdateMember() {
   const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member updated', invalidate: () => queryClient.invalidateQueries({ queryKey: qk.members() }) })
+  const { onSuccess, onError } = useApiMutation({ success: 'Member updated', invalidate: () => invalidateMembers(queryClient) })
   return useMutation({ mutationFn: ({ id, data }: { id: number; data: Partial<MemberPayload> }) => updateMember({ data: { id, ...data } }), onSuccess, onError })
 }
 
 export function useToggleMemberActive() {
   const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member status updated', invalidate: () => queryClient.invalidateQueries({ queryKey: qk.members() }) })
+  const { onSuccess, onError } = useApiMutation({ success: 'Member status updated', invalidate: () => invalidateMembers(queryClient) })
   return useMutation({
     mutationFn: (id: number) => toggleMemberActive({ data: { id } }),
     onSuccess,
@@ -231,7 +235,7 @@ export function useToggleMemberActive() {
 
 export function useDeleteMember() {
   const queryClient = useQueryClient()
-  const { onSuccess, onError } = useApiMutation({ success: 'Member deleted', invalidate: () => queryClient.invalidateQueries({ queryKey: qk.members() }) })
+  const { onSuccess, onError } = useApiMutation({ success: 'Member deleted', invalidate: () => invalidateMembers(queryClient) })
   return useMutation({ mutationFn: (id: number) => deleteMember({ data: { id } }), onSuccess, onError })
 }
 

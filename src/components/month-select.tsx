@@ -28,7 +28,7 @@ export function MonthSelect({
     label: `${monthLabel(m.year, m.monthNo)}${m.closed ? ' (closed)' : ''}`,
   }))
   return (
-    <Select items={items} value={value} onValueChange={(v) => v !== null && onChange(v)} disabled={disabled || loading || !months?.length}>
+    <Select items={items} value={value ?? null} onValueChange={(v) => v !== null && onChange(v)} disabled={disabled || loading || !months?.length}>
       <SelectTrigger className={className} aria-label="Select month">
         <SelectValue placeholder="Select a month" />
       </SelectTrigger>

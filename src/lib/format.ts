@@ -5,6 +5,8 @@ export function formatTaka(amount: number): string {
   return `${takaFmt.format(amount)} BDT`
 }
 
+export const NET_DUE_FORMULA = 'Net due = meal cost + expense share + rent + previous balance − bazar, bills and deposits paid.'
+
 export function formatNumber(value: number): string {
   return numberFmt.format(value)
 }

@@ -31,7 +31,7 @@ Listed in recommended order.
 |---|---|---|---|
 | 9 | Check session and role on the server for every function, use httpOnly cookies, validate input with Zod | `src/server/middleware.ts`, `src/server/session.ts`, `src/server/validation.ts`, all of `src/server/` | Done |
 | 9b | Account and entry follow-ups: admin password reset, login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
-| 10 | Use one tested balance calculation everywhere (needs the decision below) | `src/server/reports.ts`, `src/server/dashboard.ts` | |
+| 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/db/schema.ts` | |
 | 12 | Bulk meals: fill the month, set a day for everyone, copy the previous day | `src/server/meals.ts` (`generateMeals`), `src/components/meals-grid.tsx` | |
 | 13 | New-month wizard that carries over rents, balances and credits | `src/routes/months.index.tsx`, `src/server/rents.ts`, `src/server/previousBalances.ts` | |
@@ -62,18 +62,20 @@ Entries in a closed month can't be changed by anyone until an admin reopens it. 
 - **History:** who changed what, plus restore. The database already stores most of this.
 - **Trends:** meal rate and spending by month.
 - **Reach:** Bangla language support and an installable phone app.
-- **Engineering:** tests for the balance math, a typecheck script, and a Dockerfile that runs the current server instead of the old static site.
+- **Engineering:** a typecheck script, and a Dockerfile that runs the current server instead of the old static site.
 
-## Open decision
+## How the final amount is worked out
 
-**What is the final amount a member owes?** The app shows two figures that can disagree:
+Decided December 2026: one figure covers food, bills and rent together.
 
-- **Net Due** = billable share + previous balance + rent − deposit. It leaves out meal cost and credit for bazar or bills the member paid.
-- **Balance** = bazar and bills paid − meal cost − expense share + deposit − rent. It leaves out the previous balance.
+**Net due** = meal cost + expense share + rent + previous balance − bazar paid − bills paid − deposits
 
-Example: a member with 2,400 in meals, a 500 bill share, 3,000 rent and a 3,500 deposit shows a Net Due of 0 and a Balance of −2,400.
+- Above zero, the member owes the mess. Below zero, the mess owes the member.
+- Meal cost is the member's meals × (total bazar ÷ total meals).
+- Billable and regular expenses are both split equally between active members and anyone who left but ate that month.
+- Only approved meals, bazar and expenses count.
 
-Either the final figure includes everything, or food and rent are settled separately and should be labelled that way. Item 10 depends on the answer.
+Example: 2,400 in meals, a 500 expense share, 3,000 rent and a 3,500 deposit leaves 2,400 owed.
 
 ## Findings
 
@@ -96,7 +98,7 @@ Either the final figure includes everything, or food and rent are settled separa
 | Problem | Where | Roadmap |
 |---|---|---|
 | Net Due and Balance can disagree | `src/server/reports.ts` | 10 |
-| Closed months still change, because shares use today's active member count | `src/server/reports.ts`, `src/server/dashboard.ts` | 11 |
+| Closed months still change, because shares use today's active members | `src/server/month-balances.ts` | 11 |
 | Inactive members are charged a share in the member report but not the monthly report | `src/server/reports.ts` | 10 |
 | Daily totals include rejected meals, grid totals include pending ones, reports count only approved ones | `src/components/meals-grid.tsx` | 10 |
 | One member edit sets the whole day to pending, which shifts everyone's meal rate until approved | `src/components/meals-grid.tsx`, `src/server/meals.ts` | 12 |
