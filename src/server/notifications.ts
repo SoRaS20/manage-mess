@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db } from '../db'
 import { members, notices, notifications, users } from '../db/schema'
 import { MAX_NOTICE_LENGTH } from '../lib/notices'
+import { UserError } from './errors'
 import { requireAdmin, requireUser } from './middleware'
 import { admins, everyone, memberIs, notify, send } from './notify'
 import { ownProfile, personName } from './people'
@@ -66,8 +67,8 @@ export const answerNotice = createServerFn({ method: 'POST' as const })
       .innerJoin(notices, eq(notices.id, notifications.noticeId))
       .where(mine)
       .limit(1)
-    if (!found?.needsConsent) throw new Error('This notice no longer needs an answer.')
-    if (found.answer === 'agreed') throw new Error('You already agreed to this.')
+    if (!found?.needsConsent) throw new UserError('This notice no longer needs an answer.')
+    if (found.answer === 'agreed') throw new UserError('You already agreed to this.')
 
     const now = new Date()
     await db.update(notifications).set({ answer: data.answer, answeredAt: now, readAt: now }).where(mine)
@@ -85,7 +86,7 @@ export const sendAnnouncement = createServerFn({ method: 'POST' as const })
   .handler(async ({ data: { memberId, ...notice }, context }) => {
     if (memberId !== null) await assertOwnMembers(context.user, [memberId])
     const count = await send(context.user, memberId === null ? everyone : memberIs(memberId), { ...notice, topic: 'announcement' })
-    if (count === 0) throw new Error(memberId === null ? 'Nobody else has a login yet.' : "They don't have a login, so they can't see notices.")
+    if (count === 0) throw new UserError(memberId === null ? 'Nobody else has a login yet.' : "They don't have a login, so they can't see notices.")
     return { count }
   })
 
@@ -95,7 +96,7 @@ export const messageAdmins = createServerFn({ method: 'POST' as const })
   .validator(input(z.object({ body })))
   .handler(async ({ data, context }) => {
     const count = await send(context.user, admins, data)
-    if (count === 0) throw new Error('There is no other admin to message.')
+    if (count === 0) throw new UserError('There is no other admin to message.')
     return { count }
   })
 

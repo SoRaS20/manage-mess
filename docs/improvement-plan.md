@@ -30,7 +30,9 @@ Listed in recommended order.
 | # | Change | Main files | Status |
 |---|---|---|---|
 | 9 | Check session and role on the server for every function, use httpOnly cookies, validate input with Zod | `src/server/middleware.ts`, `src/server/session.ts`, `src/server/validation.ts`, all of `src/server/` | Done |
-| 9b | Account and entry follow-ups: login rate limiting, entry dates inside their month, no zero amounts | `src/server/members.ts`, `src/server/auth.ts`, `src/server/validation.ts` | |
+| 9b | Limit sign-in attempts and keep unexpected errors off the screen | `src/server/sign-in-limit.ts`, `src/server/errors.ts`, `src/start.ts` | Done |
+| 9c | Keep entry dates inside their month and refuse zero amounts | `src/server/validation.ts`, `src/server/entries.ts` | |
+| 9d | Limit how often new messes can be created | `src/server/mess.ts` | |
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
 | 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
@@ -153,6 +155,22 @@ A message or notification can show an alert on a phone or computer with the app 
 
 **Set-up:** run `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `.env` and in Vercel. Without them the option stays hidden. Keep the same keys: changing them turns alerts off on every device. Run `pnpm db:push` before deploying, to add the `push_subscription` table.
 
+## Errors and sign-in limits
+
+**Errors:** only a `UserError` reaches the screen as written, so throw one for anything the person can act on. Every other error is replaced with "Something went wrong. Please try again." by `hideUnexpectedErrors` in `src/start.ts`, which covers every server function. The real cause goes to the server log through `logError`, without the values from the query.
+
+`src/start.ts` also has to list `sameSiteOnly`, which refuses calls from other websites. TanStack Start only adds that by itself when the file doesn't exist.
+
+**Sign-in limits:** wrong passwords are counted for 15 minutes from the first one. The screen then says how long to wait.
+
+| Counted for | Wrong tries allowed |
+|---|---|
+| One username from one internet connection | 5 |
+| One internet connection, any username | 30 |
+| One username, from anywhere | 30 |
+
+Signing in takes its own attempt back, and people already signed in aren't affected. Names and addresses are stored only as hashes. Run `pnpm db:push` before deploying, to add the `sign_in_attempt` table: nobody can sign in without it.
+
 ## How the final amount is worked out
 
 Decided December 2026: one figure covers food, bills and rent together.
@@ -206,6 +224,6 @@ Example: 2,400 in meals, a 500 expense share, 3,000 rent and a 3,500 deposit lea
 | Rents and previous balances are retyped every month, and credits can't be entered | 13 |
 | Managers have to hunt for pending items | 14 |
 | Banned members can still log in | 9 |
-| Bazar, expenses and deposits can be dated outside their month, and amounts can be 0 | 9b |
+| Bazar, expenses and deposits can be dated outside their month, and amounts can be 0 | 9c |
 | Submitting the login form before the page finishes loading puts the username and password in the URL | 9 |
 | Every page load logs a server/client HTML mismatch (hydration) error; the likely cause is a button nested in a button in `src/components/theme-toggle.tsx` | 16 |

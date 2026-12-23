@@ -5,6 +5,7 @@ import { db } from '../db'
 import { chatReads, members, messages, users } from '../db/schema'
 import { GROUP_CHAT, MAX_MESSAGE_LENGTH } from '../lib/messages'
 import { chatTag } from '../lib/push'
+import { UserError } from './errors'
 import { requireUser } from './middleware'
 import { canSignIn, nameOf, ownProfile, personName } from './people'
 import { pushAlert } from './push'
@@ -131,7 +132,7 @@ export const sendMessage = createServerFn({ method: 'POST' as const })
         .leftJoin(members, ownProfile)
         .where(and(eq(users.id, chatId), eq(users.messId, user.mess.id), ne(users.id, user.id), canSignIn))
         .limit(1)
-      if (!person) throw new Error("You can't send messages to this person.")
+      if (!person) throw new UserError("You can't send messages to this person.")
     }
     const [sent] = await db
       .insert(messages)

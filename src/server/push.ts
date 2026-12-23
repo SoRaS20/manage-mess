@@ -4,6 +4,7 @@ import { sendNotification, WebPushError } from 'web-push'
 import { db } from '../db'
 import { members, pushSubscriptions, sessions, users } from '../db/schema'
 import type { PushAlert } from '../lib/push'
+import { logError } from './errors'
 import { canSignIn, ownProfile } from './people'
 
 const TIMEOUT_MS = 3000
@@ -47,6 +48,6 @@ export async function pushAlert(recipients: SQL | undefined, alert: PushAlert): 
     })
     if (gone.length) await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.endpoint, gone))
   } catch (error) {
-    console.error('[push]', error)
+    logError('push', error)
   }
 }

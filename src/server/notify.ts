@@ -3,6 +3,7 @@ import { db } from '../db'
 import { members, notices, notifications, users } from '../db/schema'
 import type { NoticePage, NoticeTopic } from '../lib/notices'
 import { noticeTag } from '../lib/push'
+import { logError } from './errors'
 import { canSignIn, isAdmin, nameOf, ownProfile } from './people'
 import { pushAlert } from './push'
 import type { SessionUser } from './session'
@@ -81,6 +82,6 @@ export async function notify(sender: SessionUser, audience: Audience, notice: No
   try {
     await send(sender, audience, notice)
   } catch (error) {
-    console.error('[notify]', error)
+    logError('notify', error)
   }
 }

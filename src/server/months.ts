@@ -5,6 +5,7 @@ import { db } from '../db'
 import { months, monthSnapshots } from '../db/schema'
 import { monthLabel } from '../lib/format'
 import { countWaiting } from './entries'
+import { UserError } from './errors'
 import { requireAdmin, requireUser } from './middleware'
 import { calculateBalances } from './month-balances'
 import { everyone, memberIs, notify } from './notify'
@@ -60,7 +61,7 @@ export const closeMonth = createServerFn({ method: 'POST' as const })
   .handler(async ({ data, context }) => {
     const month = await assertMonthOpen(context.user, data.id)
     const waiting = await countWaiting(data.id)
-    if (waiting > 0) throw new Error(`${waiting} ${waiting === 1 ? 'entry is' : 'entries are'} still waiting. Approve or reject them before closing the month.`)
+    if (waiting > 0) throw new UserError(`${waiting} ${waiting === 1 ? 'entry is' : 'entries are'} still waiting. Approve or reject them before closing the month.`)
 
     const { mess } = context.user
     const snapshot = {

@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '../db'
 import { members, months } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
+import { UserError } from './errors'
 import type { SessionUser } from './session'
 
 /**
@@ -14,7 +15,7 @@ export async function findMonth(user: SessionUser, monthId: number) {
     .from(months)
     .where(and(eq(months.id, monthId), eq(months.messId, user.mess.id), isNull(months.deletedAt)))
     .limit(1)
-  if (!month) throw new Error('Month not found')
+  if (!month) throw new UserError('Month not found')
   return month
 }
 
@@ -23,12 +24,12 @@ export async function assertOwnMembers(user: SessionUser, memberIds: number[]) {
   const ids = [...new Set(memberIds)]
   if (ids.length === 0) return
   const found = await db.$count(members, and(inArray(members.id, ids), eq(members.messId, user.mess.id), isNull(members.deletedAt)))
-  if (found !== ids.length) throw new Error('Member not found')
+  if (found !== ids.length) throw new UserError('Member not found')
 }
 
 export async function assertMonthOpen(user: SessionUser, monthId: number) {
   const month = await findMonth(user, monthId)
-  if (month.closed) throw new Error('Cannot modify records for a closed month.')
+  if (month.closed) throw new UserError('Cannot modify records for a closed month.')
   return month
 }
 
@@ -39,6 +40,6 @@ export function canManage(user: SessionUser, month: { managerId: number | null }
 
 export async function assertCanManageMonth(user: SessionUser, monthId: number) {
   const month = await assertMonthOpen(user, monthId)
-  if (!canManage(user, month)) throw new Error(FORBIDDEN)
+  if (!canManage(user, month)) throw new UserError(FORBIDDEN)
   return month
 }

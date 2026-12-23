@@ -3,6 +3,7 @@ import { and, eq, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { sessions, users } from '../db/schema'
+import { UserError } from './errors'
 import { input, password, username } from './validation'
 
 const checkLogin = input(z.object({ username, password }))
@@ -14,7 +15,7 @@ const hashPassword = (plain: string) => bcrypt.hash(plain, 10)
 /** Creates a login and returns its user ID. Usernames are shared by every mess, because signing in asks for nothing else. */
 export async function createLogin({ messId, role, createdBy, ...credentials }: NewLogin, tx: Pick<typeof db, 'select' | 'insert'> = db): Promise<number> {
   const login = checkLogin(credentials)
-  const taken = new Error(`Username "${login.username}" is already taken`)
+  const taken = new UserError(`Username "${login.username}" is already taken`)
 
   const existing = await tx
     .select({ id: users.id })

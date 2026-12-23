@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db } from '../db'
 import { members, users } from '../db/schema'
 import { welcomeNotice } from '../lib/rules'
+import { UserError } from './errors'
 import { createLogin, setPassword } from './logins'
 import { requireAdmin, requireUser } from './middleware'
 import { notify, userIs } from './notify'
@@ -31,7 +32,7 @@ const ownMember = (user: SessionUser, memberId: number) => and(eq(members.id, me
 
 async function findMember(user: SessionUser, memberId: number) {
   const [member] = await db.select().from(members).where(ownMember(user, memberId)).limit(1)
-  if (!member) throw new Error('Member not found')
+  if (!member) throw new UserError('Member not found')
   return member
 }
 
@@ -87,11 +88,11 @@ export const updateMember = createServerFn({ method: 'POST' as const })
     const { id, createAppUser, username, password, phone, ...fields } = data
 
     const existing = await findMember(context.user, id)
-    if (fields.banned && existing.userId === context.user.id) throw new Error("You can't ban yourself.")
+    if (fields.banned && existing.userId === context.user.id) throw new UserError("You can't ban yourself.")
 
     let userId: number | undefined
     if (createAppUser) {
-      if (existing.userId) throw new Error('This member already has a login')
+      if (existing.userId) throw new UserError('This member already has a login')
       userId = await createMemberLogin(context.user, { username, password })
     }
 
@@ -119,8 +120,8 @@ export const setMemberAdmin = createServerFn({ method: 'POST' as const })
   .validator(input(z.object({ id, admin: z.boolean() })))
   .handler(async ({ data, context }) => {
     const { userId } = await findMember(context.user, data.id)
-    if (!userId) throw new Error('This member needs a login first.')
-    if (userId === context.user.id) throw new Error("You can't change your own role.")
+    if (!userId) throw new UserError('This member needs a login first.')
+    if (userId === context.user.id) throw new UserError("You can't change your own role.")
     await db.update(users).set({ role: data.admin ? 'ADMIN' : 'MEMBER', updatedBy: context.user.id }).where(eq(users.id, userId))
     await notify(context.user, userIs(userId), {
       body: data.admin ? 'Made you an admin. You can now change settings, members and months.' : 'Removed you as an admin. You can still use everything a member can.',
@@ -134,8 +135,8 @@ export const resetMemberPassword = createServerFn({ method: 'POST' as const })
   .validator(input(z.object({ id, password })))
   .handler(async ({ data, context }) => {
     const { userId } = await findMember(context.user, data.id)
-    if (!userId) throw new Error('This member needs a login first.')
-    if (userId === context.user.id) throw new Error('Change your own password in Account.')
+    if (!userId) throw new UserError('This member needs a login first.')
+    if (userId === context.user.id) throw new UserError('Change your own password in Account.')
     await setPassword({ userId, password: data.password, updatedBy: context.user.id })
     await notify(context.user, userIs(userId), { body: 'Reset your password. Choose your own in Account.', page: '/account' })
     return { success: true }
@@ -146,7 +147,7 @@ export const deleteMember = createServerFn({ method: 'POST' as const })
   .validator(idInput)
   .handler(async ({ data, context }) => {
     const member = await findMember(context.user, data.id)
-    if (member.userId === context.user.id) throw new Error("You can't delete yourself.")
+    if (member.userId === context.user.id) throw new UserError("You can't delete yourself.")
     await db.update(members).set({ deletedAt: new Date(), deletedBy: context.user.id }).where(eq(members.id, member.id))
     return { success: true }
   })

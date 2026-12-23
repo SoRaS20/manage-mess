@@ -5,6 +5,7 @@ import { deposits, previousBalances, rents } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
 import { monthLabel } from '../lib/format'
 import { tellOwner, type EntryNoun } from './entry-notices'
+import { UserError } from './errors'
 import { memberIs, notify } from './notify'
 import type { SessionUser } from './session'
 import { assertCanManageMonth, assertOwnMembers, canManage } from './utils'
@@ -17,7 +18,7 @@ const nounFor = (table: EntryTable): EntryNoun => (table === meals ? 'meals' : t
 /** Whether a new bazar or bill counts at once or waits for the manager. The mess decides if members may add it at all. */
 export function newEntryStatus(user: SessionUser, month: { managerId: number | null }, membersMayAdd: boolean): 'approved' | 'pending' {
   if (canManage(user, month)) return 'approved'
-  if (!membersMayAdd) throw new Error(FORBIDDEN)
+  if (!membersMayAdd) throw new UserError(FORBIDDEN)
   return user.mess.settings.approveMoney ? 'pending' : 'approved'
 }
 
@@ -28,7 +29,7 @@ export async function assertCanManageEntry(user: SessionUser, table: EntryTable,
     .from(table)
     .where(and(eq(table.id, id), isNull(table.deletedAt)))
     .limit(1)
-  if (!entry) throw new Error('This entry no longer exists.')
+  if (!entry) throw new UserError('This entry no longer exists.')
   await assertCanManageMonth(user, entry.monthId)
   return entry
 }

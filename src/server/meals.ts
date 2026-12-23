@@ -8,6 +8,7 @@ import { addDays, daysOf, todayIn } from '../lib/dates'
 import { activeOnly, usualMeals, type MealCounts } from '../lib/meals'
 import { reviewEntry, reviewFields } from './entries'
 import { tellManagers } from './entry-notices'
+import { UserError } from './errors'
 import { requireUser } from './middleware'
 import type { SessionUser } from './session'
 import { assertCanManageMonth, assertMonthOpen, assertOwnMembers, canManage, findMonth } from './utils'
@@ -16,11 +17,11 @@ import { id, idInput, input, isoDate, monthInput } from './validation'
 /** Managers can change any meal. Members can change only their own, as early as the mess asks, and it may then need approval. */
 function mealStatusFor(user: SessionUser, month: { managerId: number | null }, meal: { memberId: number; recordDate: string }) {
   if (canManage(user, month)) return 'approved'
-  if (user.memberId === null || user.memberId !== meal.memberId) throw new Error(FORBIDDEN)
+  if (user.memberId === null || user.memberId !== meal.memberId) throw new UserError(FORBIDDEN)
 
   const { mealNoticeDays, timeZone, approveMeals } = user.mess.settings
   if (meal.recordDate < addDays(todayIn(timeZone), mealNoticeDays)) {
-    throw new Error(
+    throw new UserError(
       mealNoticeDays === 0 ? 'Cannot change meals for past dates.' : `Meals have to be changed at least ${mealNoticeDays} ${mealNoticeDays === 1 ? 'day' : 'days'} ahead.`,
     )
   }
@@ -31,8 +32,8 @@ function mealStatusFor(user: SessionUser, month: { managerId: number | null }, m
 function checkCounts(user: SessionUser, counts: MealCounts): MealCounts {
   const { mealTypes, maxPerMeal } = user.mess.settings
   for (const [key, count] of Object.entries(counts)) {
-    if (!mealTypes.some((type) => type.key === key)) throw new Error("This mess doesn't have that meal.")
-    if (count > maxPerMeal) throw new Error(`One person can have ${maxPerMeal} of each meal at most.`)
+    if (!mealTypes.some((type) => type.key === key)) throw new UserError("This mess doesn't have that meal.")
+    if (count > maxPerMeal) throw new UserError(`One person can have ${maxPerMeal} of each meal at most.`)
   }
   return { ...Object.fromEntries(activeOnly(mealTypes).map((type) => [type.key, 0])), ...counts }
 }
@@ -83,7 +84,7 @@ async function upsertMeal(user: SessionUser, status: 'approved' | 'pending', mea
 
 /** Without this, an entry could be pulled out of a closed month by naming an open one. */
 function assertDateInMonth(month: { year: number; monthNo: number }, date: string) {
-  if (!daysOf(month).includes(date)) throw new Error('That date is not in this month.')
+  if (!daysOf(month).includes(date)) throw new UserError('That date is not in this month.')
 }
 
 /** Sets a member's meals for one day, whether or not they had any. */

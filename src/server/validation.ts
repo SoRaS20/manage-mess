@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { UserError } from './errors'
 
 /** Validates server function input and reports the first problem as a readable message. */
 export function input<T extends z.ZodTypeAny>(schema: T) {
   return (data: z.input<T>): z.output<T> => {
     const result = schema.safeParse(data)
-    if (!result.success) throw new Error(result.error.issues[0]?.message ?? 'Invalid input')
+    if (!result.success) throw new UserError(result.error.issues[0]?.message ?? 'Invalid input')
     return result.data
   }
 }

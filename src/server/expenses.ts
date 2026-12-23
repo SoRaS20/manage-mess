@@ -5,6 +5,7 @@ import { db } from '../db'
 import { expenses } from '../db/schema'
 import { assertCanManageEntry, newEntryStatus, reviewEntry, softDeleteEntry } from './entries'
 import { tellManagers, tellOwnerOfNewAmount } from './entry-notices'
+import { UserError } from './errors'
 import { requireUser } from './middleware'
 import type { SessionUser } from './session'
 import { assertMonthOpen, assertOwnMembers } from './utils'
@@ -21,7 +22,7 @@ const expenseFields = z.object({
 
 /** Categories and payers both come from the mess, so they can only be checked once the user is known. */
 async function assertOwnDetails(user: SessionUser, { category, paidById }: { category?: string; paidById?: number | null }) {
-  if (category !== undefined && !user.mess.settings.billCategories.some((c) => c.key === category)) throw new Error('Choose a category')
+  if (category !== undefined && !user.mess.settings.billCategories.some((c) => c.key === category)) throw new UserError('Choose a category')
   if (paidById) await assertOwnMembers(user, [paidById])
 }
 
