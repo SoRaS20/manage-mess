@@ -36,6 +36,8 @@ export const messes = pgTable('mess', {
   name: varchar('name', { length: 100 }).notNull(),
   type: varchar('type', { length: 20 }).$type<MessType>().notNull(),
   settings: jsonb('settings').$type<MessSettings>().notNull(),
+  /** The phone number or email its manager signed up with. */
+  contact: varchar('contact', { length: 255 }),
   ...auditFields,
 })
 
@@ -48,8 +50,24 @@ export const users = pgTable('app_user', {
   username: varchar('username', { length: 50 }).notNull().unique(),
   password: varchar('user_password', { length: 255 }).notNull(),
   role: varchar('role', { length: 10 }).notNull().default('MEMBER'),
+  /** Runs the whole app, not just a mess. Set only by `scripts/make-app-admin.mjs`. */
+  isAppAdmin: boolean('app_admin').notNull().default(false),
   ...auditFields,
 })
+
+// ── Invites ────────────────────────────────────────────
+/** A username given to a new manager. Signing up with it starts their mess, and fills in `messId`. */
+export const invites = pgTable(
+  'invite',
+  {
+    id: serial('id').primaryKey(),
+    username: varchar('username', { length: 50 }).notNull(),
+    note: varchar('note', { length: 100 }),
+    messId: integer('mess_id').references(() => messes.id),
+    ...auditFields,
+  },
+  (t) => [uniqueIndex('invite_username_idx').on(sql`LOWER(${t.username})`).where(sql`${t.deletedAt} IS NULL`)],
+)
 
 // ── Sessions ───────────────────────────────────────────
 export const sessions = pgTable('session', {

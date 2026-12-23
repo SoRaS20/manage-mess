@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { Bell, CalendarRange, CircleUserRound, House, Lock, MessageCircle, Plus, Scale, Settings, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarRange, CircleUserRound, House, Lock, MessageCircle, Plus, Scale, Settings, ShieldCheck, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
 import { useChats, useDeviceAlerts, useNotifications } from '@/api/hooks'
 import { AlertSounds } from '@/components/alert-sounds'
 import { ConsentPrompt } from '@/components/consent-dialog'
@@ -14,12 +14,14 @@ import { useMess } from '@/lib/mess'
 import { useSelectedMonth } from '@/lib/month'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
+import type { SessionUser } from '@/server/session'
 
 type NavItem = {
-  to: '/' | '/meals' | '/money' | '/balances' | '/messages' | '/notifications' | '/members' | '/months' | '/settings' | '/account'
+  to: '/' | '/meals' | '/money' | '/balances' | '/messages' | '/notifications' | '/members' | '/months' | '/settings' | '/admin' | '/account'
   label: string
   icon: LucideIcon
-  adminOnly?: boolean
+  /** Left out for everyone. */
+  visibleTo?: (user: SessionUser | null) => boolean
 }
 
 // Everyday pages, all about the selected month.
@@ -40,7 +42,8 @@ const INBOX: NavItem[] = [
 const SETUP: NavItem[] = [
   { to: '/members', label: 'Members', icon: Users },
   { to: '/months', label: 'Months', icon: CalendarRange },
-  { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true },
+  { to: '/settings', label: 'Settings', icon: Settings, visibleTo: (user) => user?.role === 'ADMIN' },
+  { to: '/admin', label: 'Admin dashboard', icon: ShieldCheck, visibleTo: (user) => !!user?.isAppAdmin },
   { to: '/account', label: 'Account', icon: CircleUserRound },
 ]
 
@@ -86,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Sidebar() {
   const { canAdd, openEntry } = useEntrySheet()
   const mess = useMess()
-  const isAdmin = useUser()?.role === 'ADMIN'
+  const user = useUser()
   const newCounts = useNewCounts()
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-4 overflow-y-auto border-r bg-card p-4 md:flex">
@@ -102,7 +105,7 @@ function Sidebar() {
           <SidebarLink key={item.to} item={item} count={newCounts[item.to]} />
         ))}
         <div className="mt-auto flex flex-col gap-1 border-t pt-4">
-          {SETUP.filter((item) => isAdmin || !item.adminOnly).map((item) => (
+          {SETUP.filter((item) => item.visibleTo?.(user) ?? true).map((item) => (
             <SidebarLink key={item.to} item={item} />
           ))}
         </div>

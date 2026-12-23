@@ -1,3 +1,4 @@
+import type { getAppOverview } from '@/server/admin'
 import type { getLedgerByMonth } from '@/server/ledger'
 import type { getMealsByMonth } from '@/server/meals'
 import type { listMembers } from '@/server/members'
@@ -16,6 +17,8 @@ export type LedgerEntry = Result<typeof getLedgerByMonth>[number]
 export type LedgerEntryType = LedgerEntry['type']
 export type MonthlyReport = Result<typeof getMonthlyReport>
 export type MemberBalance = MonthlyReport['members'][number]
+
+export type AppOverview = Result<typeof getAppOverview>
 
 export type Notification = Result<typeof listNotifications>[number]
 export type SentNotice = Result<typeof listSentNotices>[number]

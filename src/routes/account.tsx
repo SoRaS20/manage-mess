@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Link, createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CalendarRange, ChevronRight, KeyRound, LogOut, MonitorSmartphone, Settings, Users } from 'lucide-react'
+import { CalendarRange, ChevronRight, KeyRound, LogOut, MonitorSmartphone, Settings, ShieldCheck, Users } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -78,6 +78,11 @@ function AccountPage() {
         {user?.role === 'ADMIN' ? (
           <Link to="/settings" className={rowClass}>
             <Settings /> <span className="flex-1">Settings</span> <ChevronRight />
+          </Link>
+        ) : null}
+        {user?.isAppAdmin ? (
+          <Link to="/admin" className={rowClass}>
+            <ShieldCheck /> <span className="flex-1">Admin dashboard</span> <ChevronRight />
           </Link>
         ) : null}
       </Section>

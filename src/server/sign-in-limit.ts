@@ -1,7 +1,7 @@
-import { eq, inArray, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { db } from '../db'
 import { attempts } from '../db/schema'
-import { attemptKey, clearOldAttempts, connection, countAttempt, MINUTE } from './attempts'
+import { attemptKey, clearOldAttempts, connection, countAttempt, MINUTE, takeBackAttempts } from './attempts'
 
 const LIMIT = { windowMs: 15 * MINUTE, tooMany: 'Too many sign-in attempts.' }
 const MAX_PER_PERSON = 5
@@ -30,10 +30,7 @@ export async function countSignInAttempt(username: string): Promise<void> {
 /** Only failures should count, so a successful sign-in takes its own attempt back. Also clears out old counts. */
 export async function forgiveSignInAttempt(username: string): Promise<void> {
   const keys = keysFor(username)
-  await db
-    .update(attempts)
-    .set({ count: sql`GREATEST(${attempts.count} - 1, 0)` })
-    .where(inArray(attempts.key, [keys.connection, keys.username]))
+  await takeBackAttempts([keys.connection, keys.username])
   await db.delete(attempts).where(eq(attempts.key, keys.person))
   await clearOldAttempts()
 }

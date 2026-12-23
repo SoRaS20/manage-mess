@@ -3,8 +3,10 @@ import { and, eq, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { sessions, users } from '../db/schema'
+import { password, username } from '../lib/account-rules'
 import { UserError } from './errors'
-import { input, password, username } from './validation'
+import { isReserved } from './invites'
+import { input } from './validation'
 
 const checkLogin = input(z.object({ username, password }))
 
@@ -12,17 +14,22 @@ type NewLogin = { username: string; password: string; messId: number; role: 'ADM
 
 const hashPassword = (plain: string) => bcrypt.hash(plain, 10)
 
+export const usernameTaken = (name: string) => new UserError(`Username "${name}" is already taken`)
+
+/** By a login in any mess, or by a manager who hasn't signed up yet. */
+export async function isUsernameTaken(name: string, tx: Pick<typeof db, 'select'> = db): Promise<boolean> {
+  const [existing] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`LOWER(${users.username}) = LOWER(${name})`)
+    .limit(1)
+  return !!existing || isReserved(name, tx)
+}
+
 /** Creates a login and returns its user ID. Usernames are shared by every mess, because signing in asks for nothing else. */
 export async function createLogin({ messId, role, createdBy, ...credentials }: NewLogin, tx: Pick<typeof db, 'select' | 'insert'> = db): Promise<number> {
   const login = checkLogin(credentials)
-  const taken = new UserError(`Username "${login.username}" is already taken`)
-
-  const existing = await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(sql`LOWER(${users.username}) = LOWER(${login.username})`)
-    .limit(1)
-  if (existing.length > 0) throw taken
+  if (await isUsernameTaken(login.username, tx)) throw usernameTaken(login.username)
 
   const hash = await hashPassword(login.password)
   const [created] = await tx
@@ -30,7 +37,7 @@ export async function createLogin({ messId, role, createdBy, ...credentials }: N
     .values({ username: login.username, password: hash, role, messId, createdBy })
     .onConflictDoNothing()
     .returning({ id: users.id })
-  if (!created) throw taken
+  if (!created) throw usernameTaken(login.username)
   return created.id
 }
 

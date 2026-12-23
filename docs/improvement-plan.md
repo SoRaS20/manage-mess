@@ -33,6 +33,7 @@ Listed in recommended order.
 | 9b | Limit sign-in attempts and keep unexpected errors off the screen | `src/server/sign-in-limit.ts`, `src/server/errors.ts`, `src/start.ts` | Done |
 | 9c | Keep entry dates inside their month and refuse zero amounts | `src/lib/entry-rules.ts`, `src/server/validation.ts`, `src/server/utils.ts` | Done |
 | 9d | Limit how often new messes can be created | `src/server/mess.ts`, `src/server/attempts.ts` | Done |
+| 9e | Admin dashboard: new managers sign up only with a username the app's admin gave them | `src/routes/admin.tsx`, `src/server/admin.ts`, `src/server/invites.ts`, `src/routes/start.tsx` | Done |
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
 | 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
@@ -154,6 +155,18 @@ A message or notification can show an alert on a phone or computer with the app 
 - **Failures** never affect the message or the change itself. Devices that no longer exist are removed. A stuck push service holds up sending for about 3 seconds at most.
 
 **Set-up:** run `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `.env` and in Vercel. Without them the option stays hidden. Keep the same keys: changing them turns alerts off on every device. Run `pnpm db:push` before deploying, to add the `push_subscription` table.
+
+## Admin dashboard
+
+Whoever runs the app is the **app admin**. This is separate from a mess's own admins, and it goes with a normal login. At `/admin` they give usernames to new managers and see every mess: its name, type, number of members, who runs it and how to reach them. They can't see inside another mess.
+
+- **Signing up:** at `/start` a manager enters the username they were given, then a phone number or email and a password, then sets up the mess as before. The username has to have been given out and not be in use.
+- **Reserved:** a username that was given out can't be taken by anyone else. It can be taken back until someone signs up with it.
+- **Guessing:** the username is all it takes to sign up, so choose ones that are hard to guess. One internet connection gets 10 wrong tries an hour.
+- **Protected:** other admins in the same mess can't reset the app admin's password, or ban or delete them, because that would hand over the whole app or lock them out.
+- **Choosing the app admin:** run `node scripts/make-app-admin.mjs <username>`. It can't be done from inside the app. On a new database it gives out the first username instead: sign up with it, then run the script again.
+
+Run `pnpm db:push` before deploying, to add the `invite` table, `mess.contact` and `app_user.app_admin`. Without them nobody can sign in.
 
 ## Errors and limits
 

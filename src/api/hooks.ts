@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
+import { createInvite, deleteInvite, getAppOverview } from '@/server/admin'
 import { approveBazar, createBazar, deleteBazar, rejectBazar, updateBazar } from '@/server/bazar'
 import { createDeposit, deleteDeposit, updateDeposit } from '@/server/deposits'
 import { approveExpense, createExpense, deleteExpense, rejectExpense, updateExpense } from '@/server/expenses'
@@ -54,6 +55,13 @@ export function useLedger(monthId: number) {
 
 export function useMonthlyReport(monthId: number) {
   return useQuery(reportQuery(monthId))
+}
+
+const appKey = ['app'] as const
+
+/** Every mess, and the usernames waiting to be used. For whoever runs the app. */
+export function useAppOverview() {
+  return useQuery({ queryKey: appKey, queryFn: () => getAppOverview() })
 }
 
 const notificationsKey = ['notifications'] as const
@@ -396,4 +404,14 @@ export function useSetManager() {
 
 export function useDeleteMonth() {
   return useAction({ run: (id: number) => deleteMonth({ data: { id } }), success: 'Month deleted', refresh: refreshMonths })
+}
+
+const refreshApp = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: appKey })
+
+export function useCreateInvite() {
+  return useAction({ run: (data: { username: string; note: string }) => createInvite({ data }), success: (_, { username }) => `"${username}" is ready to give out`, refresh: refreshApp })
+}
+
+export function useDeleteInvite() {
+  return useAction({ run: (id: number) => deleteInvite({ data: { id } }), success: 'Username taken back', refresh: refreshApp })
 }

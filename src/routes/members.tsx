@@ -13,6 +13,7 @@ import { QueryError } from '@/components/query-state'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { isPhone } from '@/lib/account-rules'
 import { useToday } from '@/lib/mess'
 import { useUser } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -112,7 +113,7 @@ const MIN_PASSWORD = 'Use at least 6 characters'
 const memberSchema = z
   .object({
     name: z.string().trim().min(2, 'Enter at least 2 letters').max(100, 'Keep the name under 100 letters'),
-    phone: z.string().refine((v) => !v || /^[0-9+\-\s]{6,20}$/.test(v), 'Enter a phone number, such as 01712345678'),
+    phone: z.string().refine((v) => !v || isPhone(v), 'Enter a phone number, such as 01712345678'),
     joinDate: z.string().min(1, 'Choose a date'),
     createAppUser: z.boolean(),
     username: z.string(),

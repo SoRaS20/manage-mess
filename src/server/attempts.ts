@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getRequestIP, setResponseStatus } from '@tanstack/react-start/server'
-import { lt, sql } from 'drizzle-orm'
+import { inArray, lt, sql } from 'drizzle-orm'
 import { db } from '../db'
 import { attempts } from '../db/schema'
 import { UserError } from './errors'
@@ -44,6 +44,14 @@ export async function countAttempt({ key, max, windowMs, tooMany }: Limit, tx: P
 
   setResponseStatus(429)
   throw new UserError(`${tooMany} Try again in ${waitFor(startedAt.getTime() + windowMs - now.getTime())}.`)
+}
+
+/** For attempts that turned out fine, where only failures should count. */
+export async function takeBackAttempts(keys: string[]): Promise<void> {
+  await db
+    .update(attempts)
+    .set({ count: sql`GREATEST(${attempts.count} - 1, 0)` })
+    .where(inArray(attempts.key, keys))
 }
 
 export async function clearOldAttempts(): Promise<void> {

@@ -32,10 +32,5 @@ export const isoDate = z
     return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v)
   }, 'Enter a valid date')
 
-export const personName = z.string().trim().min(2, 'Name must be 2-100 characters').max(100, 'Name must be 2-100 characters')
-
-export const username = z.string().trim().min(3, 'Username must be at least 3 characters').max(50, 'Username must be 50 characters or fewer')
-export const password = z.string().min(6, 'Password must be at least 6 characters').max(200, 'Password is too long')
-
 export const idInput = input(z.object({ id }))
 export const monthInput = input(z.object({ monthId: id }))

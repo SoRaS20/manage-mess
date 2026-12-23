@@ -3,18 +3,19 @@ import { and, eq, asc, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { members, users } from '../db/schema'
+import { isPhone, password, personName } from '../lib/account-rules'
 import { welcomeNotice } from '../lib/rules'
 import { UserError } from './errors'
 import { createLogin, setPassword } from './logins'
 import { requireAdmin, requireUser } from './middleware'
 import { notify, userIs } from './notify'
 import type { SessionUser } from './session'
-import { id, idInput, input, isoDate, password, personName } from './validation'
+import { id, idInput, input, isoDate } from './validation'
 
 const phone = z
   .string()
   .trim()
-  .refine((v) => !v || /^[0-9+\-\s]{6,20}$/.test(v), 'Phone must be 6-20 characters (digits, +, -)')
+  .refine((v) => !v || isPhone(v), 'Phone must be 6-20 characters (digits, +, -)')
   .optional()
 
 // The form always sends these, so they only have to be valid when a login is being created.
@@ -34,6 +35,13 @@ async function findMember(user: SessionUser, memberId: number) {
   const [member] = await db.select().from(members).where(ownMember(user, memberId)).limit(1)
   if (!member) throw new UserError('Member not found')
   return member
+}
+
+/** Otherwise another admin of the same mess could take over the whole app, or lock out whoever runs it. */
+async function assertNotAppAdmin(userId: number | null) {
+  if (userId === null) return
+  const [account] = await db.select({ isAppAdmin: users.isAppAdmin }).from(users).where(eq(users.id, userId)).limit(1)
+  if (account?.isAppAdmin) throw new UserError("This person runs the app, so you can't do that to their account.")
 }
 
 export const listMembers = createServerFn({ method: 'GET' as const })
@@ -89,6 +97,7 @@ export const updateMember = createServerFn({ method: 'POST' as const })
 
     const existing = await findMember(context.user, id)
     if (fields.banned && existing.userId === context.user.id) throw new UserError("You can't ban yourself.")
+    if (fields.banned) await assertNotAppAdmin(existing.userId)
 
     let userId: number | undefined
     if (createAppUser) {
@@ -137,6 +146,7 @@ export const resetMemberPassword = createServerFn({ method: 'POST' as const })
     const { userId } = await findMember(context.user, data.id)
     if (!userId) throw new UserError('This member needs a login first.')
     if (userId === context.user.id) throw new UserError('Change your own password in Account.')
+    await assertNotAppAdmin(userId)
     await setPassword({ userId, password: data.password, updatedBy: context.user.id })
     await notify(context.user, userIs(userId), { body: 'Reset your password. Choose your own in Account.', page: '/account' })
     return { success: true }
@@ -148,6 +158,7 @@ export const deleteMember = createServerFn({ method: 'POST' as const })
   .handler(async ({ data, context }) => {
     const member = await findMember(context.user, data.id)
     if (member.userId === context.user.id) throw new UserError("You can't delete yourself.")
+    await assertNotAppAdmin(member.userId)
     await db.update(members).set({ deletedAt: new Date(), deletedBy: context.user.id }).where(eq(members.id, member.id))
     return { success: true }
   })

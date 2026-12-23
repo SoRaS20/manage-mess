@@ -4,12 +4,13 @@ import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { db } from '../db'
 import { members, sessions, users } from '../db/schema'
+import { password } from '../lib/account-rules'
 import { UserError } from './errors'
 import { setPassword } from './logins'
 import { requireUser } from './middleware'
 import { endSession, getSession, hasAccess, startSession } from './session'
 import { countSignInAttempt, forgiveSignInAttempt } from './sign-in-limit'
-import { id, input, password } from './validation'
+import { id, input } from './validation'
 
 // Public by design: returns null when signed out.
 export const getCurrentUserFn = createServerFn({ method: 'GET' as const }).handler(async () => {

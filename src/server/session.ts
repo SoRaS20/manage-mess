@@ -13,6 +13,8 @@ export type SessionUser = {
   id: number
   username: string
   role: 'ADMIN' | 'MEMBER'
+  /** Runs the whole app. Separate from `role`, which is about their own mess. */
+  isAppAdmin: boolean
   memberId: number | null
   mess: { id: number; name: string; type: MessType; settings: MessSettings }
 }
@@ -68,6 +70,7 @@ export async function getSession(): Promise<{ id: number; user: SessionUser } | 
       userId: users.id,
       username: users.username,
       role: users.role,
+      isAppAdmin: users.isAppAdmin,
       memberId: members.id,
       banned: members.banned,
       mess: { id: messes.id, name: messes.name, type: messes.type, settings: messes.settings },
@@ -94,6 +97,7 @@ export async function getSession(): Promise<{ id: number; user: SessionUser } | 
       id: row.userId,
       username: row.username,
       role: row.role === 'ADMIN' ? 'ADMIN' : 'MEMBER',
+      isAppAdmin: row.isAppAdmin,
       memberId: row.memberId,
       mess: { ...row.mess, settings: completeSettings(row.mess.settings) },
     },
