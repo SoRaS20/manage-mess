@@ -30,8 +30,8 @@ export async function assertCanManageEntry(user: SessionUser, table: EntryTable,
     .where(and(eq(table.id, id), isNull(table.deletedAt)))
     .limit(1)
   if (!entry) throw new UserError('This entry no longer exists.')
-  await assertCanManageMonth(user, entry.monthId)
-  return entry
+  const month = await assertCanManageMonth(user, entry.monthId)
+  return { entry, month }
 }
 
 export function reviewFields(user: SessionUser, status: 'approved' | 'rejected') {
@@ -39,7 +39,7 @@ export function reviewFields(user: SessionUser, status: 'approved' | 'rejected')
 }
 
 export async function reviewEntry(user: SessionUser, table: ReviewableTable, id: number, status: 'approved' | 'rejected') {
-  const entry = await assertCanManageEntry(user, table, id)
+  const { entry } = await assertCanManageEntry(user, table, id)
   await db
     .update(table)
     .set(reviewFields(user, status))
@@ -50,7 +50,7 @@ export async function reviewEntry(user: SessionUser, table: ReviewableTable, id:
 }
 
 export async function softDeleteEntry(user: SessionUser, table: EntryTable, id: number) {
-  const entry = await assertCanManageEntry(user, table, id)
+  const { entry } = await assertCanManageEntry(user, table, id)
   await db.update(table).set({ deletedAt: new Date(), deletedBy: user.id }).where(eq(table.id, id))
   await tellOwner(user, 'Deleted', nounFor(table), entry)
   return { success: true }
@@ -64,15 +64,22 @@ export async function countWaiting(monthId: number): Promise<number> {
   return counts.reduce((sum, count) => sum + count, 0)
 }
 
+/** Whether anything in the month has a date of its own. */
+export async function hasDatedEntries(monthId: number): Promise<boolean> {
+  const counts = await Promise.all([meals, bazar, expenses, deposits].map((table) => db.$count(table, and(eq(table.monthId, monthId), isNull(table.deletedAt)))))
+  return counts.some((count) => count > 0)
+}
+
 export type MemberAmount = { memberId: number; amount: number | null }
 
-/** Rent and previous balances hold one amount per member per month. Null removes it. All or nothing. */
+/** Rent and previous balances hold one amount per member per month. Null or 0 removes it. All or nothing. */
 export async function setMemberAmounts(user: SessionUser, table: typeof rents | typeof previousBalances, monthId: number, entries: MemberAmount[]) {
   const month = await assertCanManageMonth(user, monthId)
   await assertOwnMembers(user, entries.map((e) => e.memberId))
   const changed: number[] = []
   await db.transaction(async (tx) => {
-    for (const { memberId, amount } of entries) {
+    for (const { memberId, amount: entered } of entries) {
+      const amount = entered || null
       // Deleted rows are reused, because they can still block an insert.
       const [existing] = await tx
         .select({ id: table.id, amount: table.amount, deletedAt: table.deletedAt })

@@ -6,16 +6,17 @@ import { bazar } from '../db/schema'
 import { assertCanManageEntry, newEntryStatus, reviewEntry, softDeleteEntry } from './entries'
 import { tellManagers, tellOwnerOfNewAmount } from './entry-notices'
 import { requireUser } from './middleware'
-import { assertMonthOpen, assertOwnMembers } from './utils'
-import { amount, description, id, idInput, input, isoDate } from './validation'
+import { assertDateInMonth, assertMonthOpen, assertOwnMembers } from './utils'
+import { description, entryAmount, id, idInput, input, isoDate } from './validation'
 
-const bazarFields = z.object({ memberId: id, amount, description, bazarDate: isoDate })
+const bazarFields = z.object({ memberId: id, amount: entryAmount, description, bazarDate: isoDate })
 
 export const createBazar = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
   .validator(input(bazarFields.extend({ monthId: id })))
   .handler(async ({ data, context }) => {
     const month = await assertMonthOpen(context.user, data.monthId)
+    assertDateInMonth(month, data.bazarDate)
     await assertOwnMembers(context.user, [data.memberId])
     const [created] = await db
       .insert(bazar)
@@ -38,7 +39,8 @@ export const updateBazar = createServerFn({ method: 'POST' as const })
   .validator(input(bazarFields.partial().extend({ id })))
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
-    const before = await assertCanManageEntry(context.user, bazar, id)
+    const { entry: before, month } = await assertCanManageEntry(context.user, bazar, id)
+    assertDateInMonth(month, fields.bazarDate)
     if (fields.memberId !== undefined) await assertOwnMembers(context.user, [fields.memberId])
 
     const updateData: Record<string, unknown> = {}

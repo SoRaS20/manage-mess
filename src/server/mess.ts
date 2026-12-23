@@ -6,12 +6,16 @@ import { members, messes, months } from '../db/schema'
 import { monthOf, todayIn } from '../lib/dates'
 import { MESS_TYPE_KEYS, keepRemoved, messName, messSettings } from '../lib/mess-settings'
 import { compareRules, rulesChangedNotice } from '../lib/rules'
+import { attemptKey, clearOldAttempts, connection, countAttempt, HOUR } from './attempts'
 import { createLogin } from './logins'
 import { requireAdmin } from './middleware'
 import { saveClosedMonths } from './month-balances'
 import { everyone, notify } from './notify'
 import { startSession } from './session'
 import { input, password, personName, username } from './validation'
+
+/** Mobile networks put many people behind one connection, so this leaves room for neighbours. */
+const MAX_NEW_MESSES = 5
 
 /**
  * Public by design: this is how a new mess signs up. Whoever does becomes its admin,
@@ -23,8 +27,11 @@ export const createMess = createServerFn({ method: 'POST' as const })
   )
   .handler(async ({ data: { owner, ...mess } }) => {
     const today = todayIn(mess.settings.timeZone)
+    await clearOldAttempts()
 
     const userId = await db.transaction(async (tx) => {
+      // Inside the transaction, so a sign-up that fails isn't counted.
+      await countAttempt({ key: attemptKey('new mess', connection()), max: MAX_NEW_MESSES, windowMs: 24 * HOUR, tooMany: 'Too many new messes from this internet connection.' }, tx)
       const [{ id: messId }] = await tx.insert(messes).values(mess).returning({ id: messes.id })
       const userId = await createLogin({ username: owner.username, password: owner.password, messId, role: 'ADMIN' }, tx)
       const [{ id: managerId }] = await tx

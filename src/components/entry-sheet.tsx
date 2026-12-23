@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { addDays, daysOf, nearestDay } from '@/lib/dates'
 import { ENTRY_TYPES } from '@/lib/entries'
+import { AMOUNT_TOO_SMALL, MIN_AMOUNT, dateOutsideMonth, isInMonth } from '@/lib/entry-rules'
 import { monthLabel } from '@/lib/format'
 import { activeOnly } from '@/lib/meals'
 import { useMess, useMoney, useToday } from '@/lib/mess'
@@ -80,15 +81,16 @@ function EntrySheetContent({ request, month, canManage, onDone }: { request: Ent
 
 const MESS_FUND = 0
 
-const entrySchema = z.object({
-  amount: z.string().refine((v) => Number(v) > 0, 'Enter an amount above 0'),
-  memberId: z.number({ message: 'Choose a member' }),
-  date: z.string().min(1, 'Choose a date'),
-  note: z.string().max(255, 'Keep the note under 255 characters'),
-  category: z.string(),
-  expenseType: z.enum(['regular', 'billable']),
-})
-type EntryFormValues = z.infer<typeof entrySchema>
+const entrySchema = (month: Month) =>
+  z.object({
+    amount: z.string().refine((v) => Number(v) >= MIN_AMOUNT, AMOUNT_TOO_SMALL),
+    memberId: z.number({ message: 'Choose a member' }),
+    date: z.string().refine((v) => isInMonth(month, v), dateOutsideMonth(month)),
+    note: z.string().max(255, 'Keep the note under 255 characters'),
+    category: z.string(),
+    expenseType: z.enum(['regular', 'billable']),
+  })
+type EntryFormValues = z.infer<ReturnType<typeof entrySchema>>
 
 function EntryForm({
   type,
@@ -118,7 +120,7 @@ function EntryForm({
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const form = useForm<EntryFormValues>({
-    resolver: zodResolver(entrySchema),
+    resolver: zodResolver(entrySchema(month)),
     defaultValues: {
       amount: entry ? String(entry.amount) : '',
       memberId: entry ? (entry.memberId ?? MESS_FUND) : (user?.memberId ?? undefined),

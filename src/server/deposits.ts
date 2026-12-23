@@ -6,16 +6,17 @@ import { deposits } from '../db/schema'
 import { assertCanManageEntry, softDeleteEntry } from './entries'
 import { tellOwner, tellOwnerOfNewAmount } from './entry-notices'
 import { requireUser } from './middleware'
-import { assertCanManageMonth, assertOwnMembers } from './utils'
-import { amount, description, id, idInput, input, isoDate } from './validation'
+import { assertCanManageMonth, assertDateInMonth, assertOwnMembers } from './utils'
+import { description, entryAmount, id, idInput, input, isoDate } from './validation'
 
-const depositFields = z.object({ memberId: id, amount, description, depositDate: isoDate })
+const depositFields = z.object({ memberId: id, amount: entryAmount, description, depositDate: isoDate })
 
 export const createDeposit = createServerFn({ method: 'POST' as const })
   .middleware([requireUser])
   .validator(input(depositFields.extend({ monthId: id })))
   .handler(async ({ data, context }) => {
-    await assertCanManageMonth(context.user, data.monthId)
+    const month = await assertCanManageMonth(context.user, data.monthId)
+    assertDateInMonth(month, data.depositDate)
     await assertOwnMembers(context.user, [data.memberId])
     const [created] = await db
       .insert(deposits)
@@ -40,7 +41,8 @@ export const updateDeposit = createServerFn({ method: 'POST' as const })
   .validator(input(depositFields.partial().extend({ id })))
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
-    const before = await assertCanManageEntry(context.user, deposits, id)
+    const { entry: before, month } = await assertCanManageEntry(context.user, deposits, id)
+    assertDateInMonth(month, fields.depositDate)
     if (fields.memberId !== undefined) await assertOwnMembers(context.user, [fields.memberId])
 
     const updateData: Record<string, unknown> = {}

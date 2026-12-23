@@ -8,11 +8,11 @@ import { tellManagers, tellOwnerOfNewAmount } from './entry-notices'
 import { UserError } from './errors'
 import { requireUser } from './middleware'
 import type { SessionUser } from './session'
-import { assertMonthOpen, assertOwnMembers } from './utils'
-import { amount, description, id, idInput, input, isoDate } from './validation'
+import { assertDateInMonth, assertMonthOpen, assertOwnMembers } from './utils'
+import { description, entryAmount, id, idInput, input, isoDate } from './validation'
 
 const expenseFields = z.object({
-  amount,
+  amount: entryAmount,
   description,
   category: z.string().max(20, 'Choose a category'),
   expenseType: z.enum(['regular', 'billable'], { message: 'Choose an expense type' }),
@@ -31,6 +31,7 @@ export const createExpense = createServerFn({ method: 'POST' as const })
   .validator(input(expenseFields.extend({ monthId: id })))
   .handler(async ({ data, context }) => {
     const month = await assertMonthOpen(context.user, data.monthId)
+    assertDateInMonth(month, data.expenseDate)
     await assertOwnDetails(context.user, data)
     const [created] = await db
       .insert(expenses)
@@ -58,7 +59,8 @@ export const updateExpense = createServerFn({ method: 'POST' as const })
   .validator(input(expenseFields.partial().extend({ id })))
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
-    const before = await assertCanManageEntry(context.user, expenses, id)
+    const { entry: before, month } = await assertCanManageEntry(context.user, expenses, id)
+    assertDateInMonth(month, fields.expenseDate)
     await assertOwnDetails(context.user, fields)
 
     const updateData: Record<string, unknown> = {}

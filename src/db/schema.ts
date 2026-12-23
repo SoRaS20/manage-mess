@@ -65,11 +65,11 @@ export const sessions = pgTable('session', {
   lastActiveAt: timestamp('last_active_at').notNull().defaultNow(),
 })
 
-/** Counts sign-in tries, to stop password guessing. `key` is a hash of what is being counted. */
-export const signInAttempts = pgTable('sign_in_attempt', {
+/** Counts sign-in tries and new messes, to limit both. `key` is a hash of what is being counted. */
+export const attempts = pgTable('sign_in_attempt', {
   key: varchar('key', { length: 64 }).primaryKey(),
-  attempts: integer('attempts').notNull(),
-  /** When the current 15 minutes began. */
+  count: integer('attempts').notNull(),
+  /** When the first one being counted was made. */
   startedAt: timestamp('started_at').notNull(),
 })
 

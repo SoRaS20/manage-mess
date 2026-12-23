@@ -31,8 +31,8 @@ Listed in recommended order.
 |---|---|---|---|
 | 9 | Check session and role on the server for every function, use httpOnly cookies, validate input with Zod | `src/server/middleware.ts`, `src/server/session.ts`, `src/server/validation.ts`, all of `src/server/` | Done |
 | 9b | Limit sign-in attempts and keep unexpected errors off the screen | `src/server/sign-in-limit.ts`, `src/server/errors.ts`, `src/start.ts` | Done |
-| 9c | Keep entry dates inside their month and refuse zero amounts | `src/server/validation.ts`, `src/server/entries.ts` | |
-| 9d | Limit how often new messes can be created | `src/server/mess.ts` | |
+| 9c | Keep entry dates inside their month and refuse zero amounts | `src/lib/entry-rules.ts`, `src/server/validation.ts`, `src/server/utils.ts` | Done |
+| 9d | Limit how often new messes can be created | `src/server/mess.ts`, `src/server/attempts.ts` | Done |
 | 10 | Use one tested balance calculation everywhere | `src/server/balance.ts`, `src/server/month-balances.ts`, `src/server/reports.ts`, `src/server/dashboard.ts` | Done |
 | 11 | Save a snapshot when a month closes, after checking for pending entries | `src/server/months.ts`, `src/server/month-balances.ts`, `src/db/schema.ts` | Done |
 | 11b | Many messes in one app, each set up and configured by its own admin | `src/lib/mess-settings.ts`, `src/server/mess.ts`, `src/routes/start.tsx`, `src/routes/settings.tsx` | Done |
@@ -155,7 +155,7 @@ A message or notification can show an alert on a phone or computer with the app 
 
 **Set-up:** run `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `.env` and in Vercel. Without them the option stays hidden. Keep the same keys: changing them turns alerts off on every device. Run `pnpm db:push` before deploying, to add the `push_subscription` table.
 
-## Errors and sign-in limits
+## Errors and limits
 
 **Errors:** only a `UserError` reaches the screen as written, so throw one for anything the person can act on. Every other error is replaced with "Something went wrong. Please try again." by `hideUnexpectedErrors` in `src/start.ts`, which covers every server function. The real cause goes to the server log through `logError`, without the values from the query.
 
@@ -170,6 +170,16 @@ A message or notification can show an alert on a phone or computer with the app 
 | One username, from anywhere | 30 |
 
 Signing in takes its own attempt back, and people already signed in aren't affected. Names and addresses are stored only as hashes. Run `pnpm db:push` before deploying, to add the `sign_in_attempt` table: nobody can sign in without it.
+
+**New messes:** one internet connection can create 5 in 24 hours. Mobile networks put many people behind one connection, so this isn't lower. Sign-ups that fail aren't counted. It uses the same table, through `countAttempt` in `src/server/attempts.ts`, so any new limit should too.
+
+## What an entry has to meet
+
+- **Amount:** a bazar, bill or deposit has to be at least 0.01. Rent or a previous due of 0 removes it.
+- **Date:** it has to fall inside the entry's month, for meals too. A payment made after the month ends belongs in the month it was made, with the old balance carried over as a previous due.
+- **Months:** a month that has entries can't be changed into another month, because that would leave every date outside it.
+
+The rules are in `src/lib/entry-rules.ts`, which the form and the server both use. Older entries that break them stay as they are until someone edits them.
 
 ## How the final amount is worked out
 

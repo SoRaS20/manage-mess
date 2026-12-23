@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { db } from '../db'
 import { months, monthSnapshots } from '../db/schema'
 import { monthLabel } from '../lib/format'
-import { countWaiting } from './entries'
+import { countWaiting, hasDatedEntries } from './entries'
 import { UserError } from './errors'
 import { requireAdmin, requireUser } from './middleware'
 import { calculateBalances } from './month-balances'
@@ -49,7 +49,9 @@ export const updateMonth = createServerFn({ method: 'POST' as const })
   .handler(async ({ data, context }) => {
     const { id, ...fields } = data
     const month = await findMonth(context.user, id)
-    if (Object.keys(fields).length === 0) return month
+    const moves = (fields.year ?? month.year) !== month.year || (fields.monthNo ?? month.monthNo) !== month.monthNo
+    if (!moves) return month
+    if (await hasDatedEntries(id)) throw new UserError(`${monthLabel(month)} already has entries, so it can't become another month. Start a new month instead.`)
     const [updated] = await db.update(months).set({ ...fields, updatedBy: context.user.id }).where(eq(months.id, id)).returning()
     return updated
   })

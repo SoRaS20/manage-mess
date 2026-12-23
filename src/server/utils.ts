@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '../db'
 import { members, months } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
+import { dateOutsideMonth, isInMonth } from '../lib/entry-rules'
 import { UserError } from './errors'
 import type { SessionUser } from './session'
 
@@ -31,6 +32,11 @@ export async function assertMonthOpen(user: SessionUser, monthId: number) {
   const month = await findMonth(user, monthId)
   if (month.closed) throw new UserError('Cannot modify records for a closed month.')
   return month
+}
+
+/** Without this, an entry could be pulled out of a closed month by naming an open one. Edits can leave the date out. */
+export function assertDateInMonth(month: { year: number; monthNo: number }, date: string | undefined) {
+  if (date !== undefined && !isInMonth(month, date)) throw new UserError(dateOutsideMonth(month))
 }
 
 /** True for admins and for the member assigned as this month's manager. */

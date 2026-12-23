@@ -4,14 +4,14 @@ import { z } from 'zod'
 import { db } from '../db'
 import { meals, members } from '../db/schema'
 import { FORBIDDEN } from '../lib/auth-messages'
-import { addDays, daysOf, todayIn } from '../lib/dates'
+import { addDays, todayIn } from '../lib/dates'
 import { activeOnly, usualMeals, type MealCounts } from '../lib/meals'
 import { reviewEntry, reviewFields } from './entries'
 import { tellManagers } from './entry-notices'
 import { UserError } from './errors'
 import { requireUser } from './middleware'
 import type { SessionUser } from './session'
-import { assertCanManageMonth, assertMonthOpen, assertOwnMembers, canManage, findMonth } from './utils'
+import { assertCanManageMonth, assertDateInMonth, assertMonthOpen, assertOwnMembers, canManage, findMonth } from './utils'
 import { id, idInput, input, isoDate, monthInput } from './validation'
 
 /** Managers can change any meal. Members can change only their own, as early as the mess asks, and it may then need approval. */
@@ -80,11 +80,6 @@ async function upsertMeal(user: SessionUser, status: 'approved' | 'pending', mea
     ? await db.update(meals).set({ ...meal, status, updatedBy: user.id, deletedAt: null, deletedBy: null }).where(eq(meals.id, existing.id)).returning()
     : await db.insert(meals).values({ ...meal, status, createdBy: user.id }).returning()
   return saved
-}
-
-/** Without this, an entry could be pulled out of a closed month by naming an open one. */
-function assertDateInMonth(month: { year: number; monthNo: number }, date: string) {
-  if (!daysOf(month).includes(date)) throw new UserError('That date is not in this month.')
 }
 
 /** Sets a member's meals for one day, whether or not they had any. */
