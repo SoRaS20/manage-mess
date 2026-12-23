@@ -163,6 +163,7 @@ Whoever runs the app is the **app admin**. This is separate from a mess's own ad
 - **Signing up:** at `/start` a manager enters the username they were given, then a phone number or email and a password, then sets up the mess as before. The username has to have been given out and not be in use.
 - **Reserved:** a username that was given out can't be taken by anyone else. It can be taken back until someone signs up with it.
 - **Guessing:** the username is all it takes to sign up, so choose ones that are hard to guess. One internet connection gets 10 wrong tries an hour.
+- **Forgotten passwords:** the app admin can set a new one for anyone who runs a mess. That person is signed out everywhere and told about it. It does mean the app admin could sign in as them, so the notice is there to make that visible.
 - **Protected:** other admins in the same mess can't reset the app admin's password, or ban or delete them, because that would hand over the whole app or lock them out.
 - **Choosing the app admin:** run `node scripts/make-app-admin.mjs <username>`. It can't be done from inside the app. On a new database it gives out the first username instead: sign up with it, then run the script again.
 

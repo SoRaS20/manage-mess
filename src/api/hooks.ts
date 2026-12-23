@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { createInvite, deleteInvite, getAppOverview } from '@/server/admin'
+import { createInvite, deleteInvite, getAppOverview, resetManagerPassword } from '@/server/admin'
 import { approveBazar, createBazar, deleteBazar, rejectBazar, updateBazar } from '@/server/bazar'
 import { createDeposit, deleteDeposit, updateDeposit } from '@/server/deposits'
 import { approveExpense, createExpense, deleteExpense, rejectExpense, updateExpense } from '@/server/expenses'
@@ -414,4 +414,8 @@ export function useCreateInvite() {
 
 export function useDeleteInvite() {
   return useAction({ run: (id: number) => deleteInvite({ data: { id } }), success: 'Username taken back', refresh: refreshApp })
+}
+
+export function useResetManagerPassword() {
+  return useAction({ run: (data: { userId: number; password: string }) => resetManagerPassword({ data }), success: 'Password reset' })
 }

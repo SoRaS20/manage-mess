@@ -6,7 +6,9 @@ import { noticeTag } from '../lib/push'
 import { logError } from './errors'
 import { canSignIn, isAdmin, nameOf, ownProfile } from './people'
 import { pushAlert } from './push'
-import type { SessionUser } from './session'
+
+/** Usually the signed-in user. The app admin sends to other messes, so only these two are needed. */
+type Sender = { id: number; mess: { id: number } }
 
 type Notice = {
   /** Reads on from the sender's name, which is shown above it: "Approved bazar of ৳450." */
@@ -29,7 +31,7 @@ export const memberIs = (...memberIds: number[]): Audience => inArray(members.id
 export const userIs = (userId: number): Audience => eq(users.id, userId)
 
 /** An unread notice on the same topic already tells them. */
-const alreadyTold = (sender: SessionUser, { topic, monthId }: Notice) =>
+const alreadyTold = (sender: Sender, { topic, monthId }: Notice) =>
   exists(
     db
       .select({ id: notifications.id })
@@ -47,7 +49,7 @@ const alreadyTold = (sender: SessionUser, { topic, monthId }: Notice) =>
   )
 
 /** Sends a notice, with a phone alert, to everyone in the sender's mess who matches and can sign in. Returns how many people got it. */
-export async function send(sender: SessionUser, audience: Audience, notice: Notice): Promise<number> {
+export async function send(sender: Sender, audience: Audience, notice: Notice): Promise<number> {
   const recipients = await db
     .select({ id: users.id })
     .from(users)
@@ -78,7 +80,7 @@ export async function send(sender: SessionUser, audience: Audience, notice: Noti
 }
 
 /** Tells people about a change that has already been saved, so a problem here must not look like the change failed. */
-export async function notify(sender: SessionUser, audience: Audience, notice: Notice): Promise<void> {
+export async function notify(sender: Sender, audience: Audience, notice: Notice): Promise<void> {
   try {
     await send(sender, audience, notice)
   } catch (error) {

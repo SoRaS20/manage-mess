@@ -4,18 +4,20 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Plus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { useAppOverview, useCreateInvite, useDeleteInvite } from '@/api/hooks'
+import { useAppOverview, useCreateInvite, useDeleteInvite, useResetManagerPassword } from '@/api/hooks'
 import type { AppOverview } from '@/api/types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DialogForm, Field } from '@/components/form'
 import { Avatar, EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
+import { ResetPasswordForm } from '@/components/reset-password-form'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { username } from '@/lib/account-rules'
 import { formatFullDate } from '@/lib/dates'
 import { MESS_TYPES } from '@/lib/mess-settings'
+import { useUser } from '@/lib/session'
 
 export const Route = createFileRoute('/admin')({
   beforeLoad: ({ context }) => {
@@ -26,6 +28,7 @@ export const Route = createFileRoute('/admin')({
 
 type Invite = AppOverview['invites'][number]
 type Mess = AppOverview['messes'][number]
+type Manager = Mess['admins'][number]
 
 function AdminPage() {
   const { data, isLoadingError, refetch } = useAppOverview()
@@ -96,23 +99,43 @@ function InviteList({ invites }: { invites: Invite[] }) {
 }
 
 function MessList({ messes }: { messes: Mess[] }) {
+  const myId = useUser()?.id
+  const reset = useResetManagerPassword()
+  const [resetting, setResetting] = useState<Manager>()
+  const close = () => setResetting(undefined)
   return (
-    <ul>
-      {messes.map((mess) => (
-        <li key={mess.id} className="flex gap-3 border-b px-4 py-3 last:border-0">
-          <Avatar name={mess.name} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">{mess.name}</p>
-            <p className="text-sm text-muted-foreground">
-              {[MESS_TYPES[mess.type].label, `${mess.memberCount} ${mess.memberCount === 1 ? 'member' : 'members'}`, `Started ${formatFullDate(mess.createdAt)}`].join(' · ')}
-            </p>
-            <p className="text-sm break-words text-muted-foreground">
-              {[`Run by ${mess.admins.map((a) => (a.name ? `${a.name} (${a.username})` : a.username)).join(', ')}`, mess.contact].filter(Boolean).join(' · ')}
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul>
+        {messes.map((mess) => (
+          <li key={mess.id} className="flex gap-3 border-b px-4 py-3 last:border-0">
+            <Avatar name={mess.name} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{mess.name}</p>
+              <p className="text-sm break-words text-muted-foreground">
+                {[MESS_TYPES[mess.type].label, `${mess.memberCount} ${mess.memberCount === 1 ? 'member' : 'members'}`, `Started ${formatFullDate(mess.createdAt)}`, mess.contact].filter(Boolean).join(' · ')}
+              </p>
+              <ul aria-label={`Who runs ${mess.name}`} className="mt-2 space-y-2">
+                {mess.admins.map((manager) => (
+                  <li key={manager.userId} className="flex min-h-9 items-center justify-between gap-3">
+                    <span className="min-w-0 text-sm break-words">{`Run by ${manager.name} (${manager.username})`}</span>
+                    {manager.userId === myId ? null : (
+                      <Button variant="outline" size="sm" className="shrink-0" aria-label={`Reset ${manager.name}'s password`} onClick={() => setResetting(manager)}>
+                        Reset password
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {resetting ? (
+        <Dialog open onOpenChange={(open) => !open && close()} title={`Reset ${resetting.name}'s password`}>
+          <ResetPasswordForm submitting={reset.isPending} onReset={(password) => reset.mutate({ userId: resetting.userId, password }, { onSuccess: close })} />
+        </Dialog>
+      ) : null}
+    </>
   )
 }
 

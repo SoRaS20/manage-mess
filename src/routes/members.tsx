@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DialogForm, Field } from '@/components/form'
 import { Avatar, EmptyState, LoadingRows, PageHeader, Section } from '@/components/page'
 import { QueryError } from '@/components/query-state'
+import { ResetPasswordForm } from '@/components/reset-password-form'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -30,6 +31,7 @@ function MembersPage() {
   const [open, setOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [resetting, setResetting] = useState(false)
+  const reset = useResetPassword()
 
   const openForm = (id: number | null) => {
     setEditingId(id)
@@ -66,7 +68,7 @@ function MembersPage() {
 
       <Dialog open={open} onOpenChange={setOpen} title={editing ? (resetting ? `Reset ${editing.name}'s password` : editing.name) : 'Add member'}>
         {editing && resetting ? (
-          <ResetPasswordForm member={editing} onDone={() => setOpen(false)} />
+          <ResetPasswordForm submitting={reset.isPending} onReset={(password) => reset.mutate({ id: editing.id, password }, { onSuccess: () => setOpen(false) })} />
         ) : (
           <MemberForm key={editingId ?? 'new'} member={editing} onResetPassword={() => setResetting(true)} onDone={() => setOpen(false)} />
         )}
@@ -108,8 +110,6 @@ function MemberList({ members, onSelect }: { members: Member[]; onSelect?: (memb
   )
 }
 
-const MIN_PASSWORD = 'Use at least 6 characters'
-
 const memberSchema = z
   .object({
     name: z.string().trim().min(2, 'Enter at least 2 letters').max(100, 'Keep the name under 100 letters'),
@@ -120,7 +120,7 @@ const memberSchema = z
     password: z.string(),
   })
   .refine((v) => !v.createAppUser || v.username.trim().length >= 3, { message: 'Use at least 3 characters', path: ['username'] })
-  .refine((v) => !v.createAppUser || v.password.length >= 6, { message: MIN_PASSWORD, path: ['password'] })
+  .refine((v) => !v.createAppUser || v.password.length >= 6, { message: 'Use at least 6 characters', path: ['password'] })
 
 function MemberForm({ member, onResetPassword, onDone }: { member: Member | null; onResetPassword: () => void; onDone: () => void }) {
   const create = useCreateMember()
@@ -188,27 +188,6 @@ function MemberForm({ member, onResetPassword, onDone }: { member: Member | null
       )}
 
       {member ? <MemberStatus member={member} /> : null}
-    </DialogForm>
-  )
-}
-
-const resetSchema = z.object({ password: z.string().min(6, MIN_PASSWORD) })
-
-/** Shows the password as it is typed, because the admin has to pass it on. */
-function ResetPasswordForm({ member, onDone }: { member: Member; onDone: () => void }) {
-  const reset = useResetPassword()
-  const form = useForm<z.infer<typeof resetSchema>>({ resolver: zodResolver(resetSchema), defaultValues: { password: '' } })
-  const error = form.formState.errors.password?.message
-
-  return (
-    <DialogForm
-      submitLabel="Reset password"
-      submitting={reset.isPending}
-      onSubmit={form.handleSubmit(({ password }) => reset.mutate({ id: member.id, password }, { onSuccess: onDone }))}
-    >
-      <Field label="New password" hint="They'll be signed out everywhere. Share it with them, and they can change it in Account." error={error}>
-        <Input autoFocus autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!error} {...form.register('password')} />
-      </Field>
     </DialogForm>
   )
 }
